@@ -7,6 +7,7 @@ namespace Authoring.Elisha
     public class FaithAuthoring : MonoBehaviour
     {
         [SerializeField] private float maxFaith = 100f;
+        [Tooltip("Faith regained per second at full faith. Regen slows as faith drops and stops while children mock Elisha.")]
         [SerializeField] private float faithRegen = 0.3f;
         
         private class FaithAuthoringBaker : Baker<FaithAuthoring>

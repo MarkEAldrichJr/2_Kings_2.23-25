@@ -17,7 +17,6 @@ namespace Authoring.Elisha
                 {
                     Target = GetEntity(authoring.firstPoint, TransformUsageFlags.Renderable)
                 });
-                AddComponent<InitializeTag>(entity);
                 AddComponent<RequirePlayerTag>(entity);
                 AddComponent<FollowTrailStartTag>(entity);
             }

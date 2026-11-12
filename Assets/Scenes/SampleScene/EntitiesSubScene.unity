@@ -8410,8 +8410,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: '::'
   initialSpawnTime: 5
   spawnTimeDropPerSpawn: 0.98
-  minSpawnDistance: 20
-  maxSpawnDistance: 150
+  minSpawnDistance: 50
+  maxSpawnDistance: 75
   spawnBaseChance: 0.5
   spawnFastChance: 0.75
   spawnTankyChance: 0.9
@@ -30059,6 +30059,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &502366913
 Transform:
@@ -37870,6 +37871,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Test Obstacle (2)
       objectReference: {fileID: 0}
+    - target: {fileID: 5073911767559765639, guid: cfc74b77ac88c3245ba72e322dd1a8e6, type: 3}
+      propertyPath: m_PrefabInstanceID
+      value: 614422930
+      objectReference: {fileID: 0}
     - target: {fileID: 8782080776709484354, guid: cfc74b77ac88c3245ba72e322dd1a8e6, type: 3}
       propertyPath: m_LocalRotation.w
       value: 1
@@ -42956,6 +42961,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &684944982
 Transform:
@@ -111521,6 +111527,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &1738036293
 Transform:
@@ -112572,6 +112579,10 @@ PrefabInstance:
     - target: {fileID: 1654406541021087111, guid: cfc74b77ac88c3245ba72e322dd1a8e6, type: 3}
       propertyPath: m_Name
       value: Test Obstacle (1)
+      objectReference: {fileID: 0}
+    - target: {fileID: 5073911767559765639, guid: cfc74b77ac88c3245ba72e322dd1a8e6, type: 3}
+      propertyPath: m_PrefabInstanceID
+      value: 1758445933
       objectReference: {fileID: 0}
     - target: {fileID: 9155313307006643910, guid: cfc74b77ac88c3245ba72e322dd1a8e6, type: 3}
       propertyPath: m_LocalPosition.x
@@ -115606,6 +115617,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &1809892354
 Transform:

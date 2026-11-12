@@ -15,4 +15,6 @@ namespace Component
         public float DistanceForward;
         public float Radius;
     }
+    
+    public struct ChildTag: IComponentData { }
 }
