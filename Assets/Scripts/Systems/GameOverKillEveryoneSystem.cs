@@ -1,4 +1,5 @@
-﻿using Component;
+﻿using Authoring;
+using Component;
 using Component.NPCs;
 using Systems.Elisha;
 using Unity.Burst;
@@ -7,6 +8,8 @@ using Unity.Entities;
 
 namespace Systems
 {
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(FaithSystem))]
     public partial struct GameOverKillEveryoneSystem : ISystem
     {
         private EntityQuery _query;
@@ -15,7 +18,8 @@ namespace Systems
         public void OnCreate(ref SystemState state)
         {
             var builder = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<AnimatorRefComponent>()
+                //Includes characters that spawned this frame and don't have their avatar yet.
+                .WithAny<AnimatorRefComponent, AnimationGameObjectPrefab>()
                 .WithNone<KillTag>();
             _query = state.GetEntityQuery(builder);
             state.RequireForUpdate(_query);

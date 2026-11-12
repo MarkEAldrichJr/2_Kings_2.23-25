@@ -254,10 +254,7 @@ namespace Unity.Physics.Authoring
         #endregion
 
         #region ShapeInputHash
-#if !(UNITY_ANDROID && !UNITY_64) // !Android32
-        // Getting memory alignment errors from HashUtility.Hash128 on Android32
         [BurstCompile]
-#endif
         internal struct GetShapeInputsHashJob : IJob
         {
             public NativeArray<Hash128> Result;

@@ -1,6 +1,6 @@
 ﻿using Unity.Entities;
 
-namespace Systems
+namespace Component
 {
     public struct RequirePlayerTag : IComponentData {}
 }

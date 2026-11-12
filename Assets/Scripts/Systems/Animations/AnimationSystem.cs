@@ -3,6 +3,11 @@ using Unity.Entities;
 
 namespace Systems.Animations
 {
+    /// <summary>
+    /// Pushes animation state changes to the GameObject animators, then clears the changed flag.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(AnimationStateDiscoverySystem))]
     public partial class AnimationSystem : SystemBase
     {
         protected override void OnUpdate()

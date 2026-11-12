@@ -17,6 +17,9 @@ namespace Mono
 
         private void LateUpdate()
         {
+            //The camera entity doesn't exist until the player has spawned, or after a game over.
+            if (!_entityMgr.Exists(_playerRef.OrbitCamera)) return;
+            
             var targetTrans = _entityMgr.GetComponentData<LocalTransform>(_playerRef.OrbitCamera);
 
             _playerRef.GetPlayerCamera.transform.position = targetTrans.Position;

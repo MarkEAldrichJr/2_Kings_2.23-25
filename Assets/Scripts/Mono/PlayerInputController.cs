@@ -10,20 +10,19 @@ namespace Mono
     [RequireComponent(typeof(PlayerInput))]
     public class PlayerInputController : MonoBehaviour
     {
-        [SerializeField] private bool debug;
+        //Ignore button presses right after joining, so the join button doesn't also attack or jump.
+        private const float ButtonInputDelay = 0.1f;
+
         private PlayerReferenceStorage _playerRef;
         private EntityManager _entityManager;
         private EntityQuery _fixedTickQuery;
 
         private float _timeSinceSpawn;
 
+        //Input messages can arrive before Start, so everything they touch is set up here.
         private void Awake()
         {
             _playerRef = GetComponent<PlayerReferenceStorage>();
-        }
-
-        private void Start()
-        {
             _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
             _fixedTickQuery = _entityManager.CreateEntityQuery(
                             new EntityQueryBuilder(Allocator.Temp)
@@ -35,53 +34,61 @@ namespace Mono
             if (_timeSinceSpawn > 1f) return;
             _timeSinceSpawn += Time.deltaTime;
         }
-    
+
         public void OnMove(InputValue value)
         {
-            var moveValue = value.Get<Vector2>();
-            
-            var inputs = _entityManager.GetComponentData<ThirdPersonPlayerInputs>(_playerRef.Player);
-            inputs.MoveInput = moveValue;
-            _entityManager.SetComponentData(_playerRef.Player, inputs);
-        }
-        
-        public void OnLook(InputValue value)
-        {
-            var lookValue = value.Get<Vector2>();
-            
-            var inputs = _entityManager.GetComponentData<ThirdPersonPlayerInputs>(_playerRef.Player);
-            inputs.CameraLookInput = lookValue;
-            _entityManager.SetComponentData(_playerRef.Player, inputs);
-        }
-        
-        public void OnAttack(InputValue value)
-        {
-            if (_timeSinceSpawn < 0.1f) return;
-            if (!_entityManager.Exists(_playerRef.Player)) return;
-            var inputs = _entityManager.GetComponentData<ThirdPersonPlayerInputs>(_playerRef.Player);
-            var tick = _fixedTickQuery.GetSingleton<FixedTickSystem.FixedTickSingleton>();
-            inputs.AttackPressed.Set(tick.Tick);
-            
-            _entityManager.SetComponentData(_playerRef.Player, inputs);
-        }
-        
-        public void OnJump(InputValue value)
-        {
-            if (_timeSinceSpawn < 0.1f) return;
-            
-            var inputs = _entityManager.GetComponentData<ThirdPersonPlayerInputs>(_playerRef.Player);
-            var tick = _fixedTickQuery.GetSingleton<FixedTickSystem.FixedTickSingleton>();
-            inputs.JumpPressed.Set(tick.Tick);
-            
+            if (!TryGetInputs(out var inputs)) return;
+
+            inputs.MoveInput = value.Get<Vector2>();
             _entityManager.SetComponentData(_playerRef.Player, inputs);
         }
 
-        private static void DebugLog(bool shouldDebug, string message)
+        public void OnLook(InputValue value)
         {
-            if (shouldDebug)
+            if (!TryGetInputs(out var inputs)) return;
+
+            inputs.CameraLookInput = value.Get<Vector2>();
+            _entityManager.SetComponentData(_playerRef.Player, inputs);
+        }
+
+        public void OnAttack(InputValue value)
+        {
+            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
+
+            inputs.AttackPressed.Set(tick);
+            _entityManager.SetComponentData(_playerRef.Player, inputs);
+        }
+
+        public void OnJump(InputValue value)
+        {
+            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
+
+            inputs.JumpPressed.Set(tick);
+            _entityManager.SetComponentData(_playerRef.Player, inputs);
+        }
+
+        /// <summary>
+        /// The player entity is missing before the character has spawned and after a game over.
+        /// </summary>
+        private bool TryGetInputs(out ThirdPersonPlayerInputs inputs)
+        {
+            if (!_entityManager.Exists(_playerRef.Player))
             {
-                Debug.Log(message);
+                inputs = default;
+                return false;
             }
+
+            inputs = _entityManager.GetComponentData<ThirdPersonPlayerInputs>(_playerRef.Player);
+            return true;
+        }
+
+        private bool TryGetFixedTick(out uint tick)
+        {
+            var hasTick = _fixedTickQuery.TryGetSingleton<FixedTickSystem.FixedTickSingleton>(out var singleton);
+            tick = singleton.Tick;
+            return hasTick;
         }
     }
 }

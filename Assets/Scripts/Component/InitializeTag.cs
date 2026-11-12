@@ -1,6 +1,6 @@
 ﻿using Unity.Entities;
 
-namespace Authoring
+namespace Component
 {
     public struct InitializeTag : IComponentData { }
 }

@@ -36,6 +36,8 @@ namespace Systems
                          .Query<DynamicBuffer<Child>>()
                          .WithAll<Simulate, TreeTag>())
             {
+                if (childBuffer.Length < 2) continue;
+                
                 var leafEntity = childBuffer[0].Value;
                 var barkEntity = childBuffer[1].Value;
                 

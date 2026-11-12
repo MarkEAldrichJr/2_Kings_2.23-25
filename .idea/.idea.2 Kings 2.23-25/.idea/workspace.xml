@@ -10,15 +10,7 @@
     <configurations />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="be7dda62-7e83-4355-8765-523dc2b0b279" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.idea.2 Kings 2.23-25/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.2 Kings 2.23-25/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/Art/TextMesh Pro/Examples &amp; Extras/Resources/Fonts &amp; Materials/Oswald Bold SDF.asset" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Art/TextMesh Pro/Examples &amp; Extras/Resources/Fonts &amp; Materials/Oswald Bold SDF.asset" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/Art/TextMesh Pro/Examples &amp; Extras/Resources/Fonts &amp; Materials/Roboto-Bold SDF.asset" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Art/TextMesh Pro/Examples &amp; Extras/Resources/Fonts &amp; Materials/Roboto-Bold SDF.asset" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/Settings/PC_RPAsset.asset" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Settings/PC_RPAsset.asset" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Assets/Settings/PC_Renderer.asset" beforeDir="false" afterPath="$PROJECT_DIR$/Assets/Settings/PC_Renderer.asset" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Packages/manifest.json" beforeDir="false" afterPath="$PROJECT_DIR$/Packages/manifest.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Packages/packages-lock.json" beforeDir="false" afterPath="$PROJECT_DIR$/Packages/packages-lock.json" afterDir="false" />
-    </list>
+    <list default="true" id="be7dda62-7e83-4355-8765-523dc2b0b279" name="Changes" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -250,15 +242,7 @@
       <workItem from="1774269735389" duration="11950000" />
       <workItem from="1774638498934" duration="3856000" />
       <workItem from="1774642419751" duration="2823000" />
-      <workItem from="1775481022761" duration="6791000" />
-    </task>
-    <task id="LOCAL-00044" summary="Added a StartFleeFlag so the child can get an initial flee location before the main system starts.">
-      <option name="closed" value="true" />
-      <created>1763480381504</created>
-      <option name="number" value="00044" />
-      <option name="presentableId" value="LOCAL-00044" />
-      <option name="project" value="LOCAL" />
-      <updated>1763480381504</updated>
+      <workItem from="1775481022761" duration="6836000" />
     </task>
     <task id="LOCAL-00045" summary="Children now flee randomly from the bear.">
       <option name="closed" value="true" />
@@ -644,7 +628,15 @@
       <option name="project" value="LOCAL" />
       <updated>1775485315355</updated>
     </task>
-    <option name="localTasksCounter" value="93" />
+    <task id="LOCAL-00093" summary="Modified shadows to increase their distance from the camera.">
+      <option name="closed" value="true" />
+      <created>1775496026278</created>
+      <option name="number" value="00093" />
+      <option name="presentableId" value="LOCAL-00093" />
+      <option name="project" value="LOCAL" />
+      <updated>1775496026278</updated>
+    </task>
+    <option name="localTasksCounter" value="94" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -671,7 +663,6 @@
   </component>
   <component name="VcsManagerConfiguration">
     <option name="CLEAR_INITIAL_COMMIT_MESSAGE" value="true" />
-    <MESSAGE value="Turn mouse off an on during gameplay." />
     <MESSAGE value="Removed all the grass for this build so it will hopefully run in my old gaming laptop.  Still trying to figure out why the player dies too early in builds" />
     <MESSAGE value="GlobalUI was updated to hopefully stop it from exiting the game early on builds.  I have no idea why this helps, but it does." />
     <MESSAGE value="Updated Agents Navigation." />
@@ -696,7 +687,8 @@
     <MESSAGE value="Updated spawn values now that Large Child knockback is fixed." />
     <MESSAGE value="Moved my own art assets into an Art folder." />
     <MESSAGE value="Updated Game Over screen to use gamepad and keyboard inputs instead of a button you need a mouse to select." />
-    <option name="LAST_COMMIT_MESSAGE" value="Updated Game Over screen to use gamepad and keyboard inputs instead of a button you need a mouse to select." />
+    <MESSAGE value="Modified shadows to increase their distance from the camera." />
+    <option name="LAST_COMMIT_MESSAGE" value="Modified shadows to increase their distance from the camera." />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

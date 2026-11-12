@@ -6,20 +6,30 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
-using UnityEngine.AI;
+using Utility;
 using Random = Unity.Mathematics.Random;
 
 namespace Systems.Behavior
 {
+    internal static class FleeSettings
+    {
+        public const float MinFleeDistance = 5f;
+        public const float MaxFleeDistance = 30f;
+    }
+
+    /// <summary>
+    /// Sends fleeing children to a new random point each time they reach their destination.
+    /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial struct FleeSystem : ISystem
     {
         private Random _random;
-        
+
+        //Not Burst compiled: the random seed comes from the system clock.
         public void OnCreate(ref SystemState state)
         {
-            _random = Random.CreateFromIndex((uint)System.DateTime.Now.Millisecond);
-            
+            _random = RandomUtility.CreateTimeSeeded(2u);
+
             var builder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<FleeFlag, LocalTransform, AgentBody, ChildTag>();
             state.RequireForUpdate(state.GetEntityQuery(builder));
@@ -32,51 +42,36 @@ namespace Systems.Behavior
                          .Query<RefRO<LocalTransform>, RefRW<AgentBody>>()
                          .WithAll<FleeFlag, ChildTag>())
             {
+                //still on the way to the last flee point
                 var dist = math.distancesq(transform.ValueRO.Position, body.ValueRO.Destination);
                 if (dist > 0.1f) continue;
 
                 body.ValueRW.IsStopped = true;
-                var pos = transform.ValueRO.Position;
 
-                var foundValidPosition = false;
-                var fleePos = pos;
+                if (!NavMeshUtility.TryGetRandomPoint(ref _random, transform.ValueRO.Position,
+                        FleeSettings.MinFleeDistance, FleeSettings.MaxFleeDistance, out var fleePos))
+                    continue;
 
-                for (var i = 0; i < 30; i++)
-                {
-                    var randomDir = _random.NextFloat2Direction();
-                    var randomDist = _random.NextFloat(5f, 30f);
-                    var randomOffset = new float3(randomDir.x * randomDist, 0f, randomDir.y * randomDist);
-                    var targetPos = pos + randomOffset;
-
-                    if (NavMesh.SamplePosition(targetPos, out var navHit, 15f, NavMesh.AllAreas))
-                    {
-                        fleePos = navHit.position;
-                        foundValidPosition = true;
-                    }
-                    
-                    if (foundValidPosition) break;
-                }
-                
-                if (!foundValidPosition) continue;
                 body.ValueRW.SetDestination(fleePos);
                 body.ValueRW.IsStopped = false;
-
-                //check distance to destination
-                //get a random point on the navmesh within a distance of the entity
             }
         }
     }
-    
-    
+
+    /// <summary>
+    /// Picks the first flee point the moment a child starts fleeing.
+    /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateBefore(typeof(FleeSystem))]
     public partial struct StartFleeSystem : ISystem
     {
         private Random _random;
-        
+
+        //Not Burst compiled: the random seed comes from the system clock.
         public void OnCreate(ref SystemState state)
         {
-            _random = Random.CreateFromIndex((uint)System.DateTime.Now.Millisecond - 7u);
+            _random = RandomUtility.CreateTimeSeeded(3u);
+
             var builder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<StartFleeFlag, LocalTransform, AgentBody, ChildTag>();
             state.RequireForUpdate(state.GetEntityQuery(builder));
@@ -85,34 +80,17 @@ namespace Systems.Behavior
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (transform, body, entity) in SystemAPI
-                         .Query<RefRO<LocalTransform>, RefRW<AgentBody>>()
-                         .WithAll<StartFleeFlag, ChildTag>().WithEntityAccess())
+            foreach (var (transform, body, startFlee) in SystemAPI
+                         .Query<RefRO<LocalTransform>, RefRW<AgentBody>, EnabledRefRW<StartFleeFlag>>()
+                         .WithAll<ChildTag>())
             {
-                state.EntityManager.SetComponentEnabled<StartFleeFlag>(entity, false);
-
+                startFlee.ValueRW = false;
                 body.ValueRW.IsStopped = true;
-                var pos = transform.ValueRO.Position;
-                var foundValidPosition = false;
-                var fleePos = pos;
 
-                for (var i = 0; i < 30; i++)
-                {
-                    var randomDir = _random.NextFloat2Direction();
-                    var randomDist = _random.NextFloat(5f, 30f);
-                    var randomOffset = new float3(randomDir.x * randomDist, 0f, randomDir.y * randomDist);
-                    var targetPos = pos + randomOffset;
+                if (!NavMeshUtility.TryGetRandomPoint(ref _random, transform.ValueRO.Position,
+                        FleeSettings.MinFleeDistance, FleeSettings.MaxFleeDistance, out var fleePos))
+                    continue;
 
-                    if (NavMesh.SamplePosition(targetPos, out var navHit, 15f, NavMesh.AllAreas))
-                    {
-                        fleePos = navHit.position;
-                        foundValidPosition = true;
-                    }
-                    
-                    if (foundValidPosition) break;
-                }
-                
-                if (!foundValidPosition) continue;
                 body.ValueRW.SetDestination(fleePos);
                 body.ValueRW.IsStopped = false;
             }

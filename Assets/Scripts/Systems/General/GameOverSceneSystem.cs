@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 
 namespace Systems.General
 {
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(GameOverKillEveryoneSystem))]
     public partial struct GameOverSceneSystem : ISystem
     {

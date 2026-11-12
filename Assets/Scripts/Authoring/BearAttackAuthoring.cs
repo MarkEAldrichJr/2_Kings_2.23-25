@@ -1,4 +1,4 @@
-﻿using Component;
+using Component;
 using Unity.Entities;
 using UnityEngine;
 
@@ -9,7 +9,6 @@ namespace Authoring
         [Header("Timers")]
         [SerializeField] private double startTime = 0.5d;
         [SerializeField] private double attackCooldownTime = 2d;
-        //[SerializeField] private double stopDamageTime = 1d;
         
         [Header("Dimensions")]
         [SerializeField] private float distanceForward = 2f;
@@ -26,8 +25,8 @@ namespace Authoring
                     CooldownTime = authoring.attackCooldownTime,
                     Radius = authoring.radius,
                     FrameCooldownFinishes = 0d,
-                    //StopDamageTime = authoring.stopDamageTime,
-                    //FrameStopDamage = 0d
+                    //No attack is pending at spawn. Without this the bear lands a phantom hit on its first frame.
+                    HasHit = true
                 });
             }
         }

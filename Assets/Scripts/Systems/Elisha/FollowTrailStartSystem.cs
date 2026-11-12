@@ -1,5 +1,6 @@
 ﻿using Authoring;
 using Authoring.Elisha;
+using Component;
 using ProjectDawn.Navigation;
 using Unity.Burst;
 using Unity.Collections;

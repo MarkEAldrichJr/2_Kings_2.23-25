@@ -1,9 +1,9 @@
 using Unity.Burst;
-using Unity.Burst.Intrinsics;
-using Unity.CharacterController;
 using Unity.Entities;
 using Unity.Physics;
 using Unity.Transforms;
+using Unity.CharacterController;
+using Unity.Burst.Intrinsics;
 
 namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts
 {
@@ -19,13 +19,11 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         public void OnCreate(ref SystemState state)
         {
             _characterQuery = KinematicCharacterUtilities.GetBaseCharacterQueryBuilder()
-                .WithAll<
-                    ThirdPersonCharacterComponent,
-                    ThirdPersonCharacterControl>()
+                .WithAll<ThirdPersonCharacterComponent, ThirdPersonCharacterControl>()
                 .Build(ref state);
 
             _context = new ThirdPersonCharacterUpdateContext();
-            _context.OnSystemCreate();
+            _context.OnSystemCreate(ref state);
             _baseContext = new KinematicCharacterUpdateContext();
             _baseContext.OnSystemCreate(ref state);
 
@@ -36,13 +34,13 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            _context.OnSystemUpdate();
+            _context.OnSystemUpdate(ref state);
             _baseContext.OnSystemUpdate(ref state, SystemAPI.Time, SystemAPI.GetSingleton<PhysicsWorldSingleton>());
 
-            var job = new ThirdPersonCharacterPhysicsUpdateJob
+            ThirdPersonCharacterPhysicsUpdateJob job = new ThirdPersonCharacterPhysicsUpdateJob
             {
                 Context = _context,
-                BaseContext = _baseContext
+                BaseContext = _baseContext,
             };
             job.ScheduleParallel();
         }
@@ -54,9 +52,37 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
             public ThirdPersonCharacterUpdateContext Context;
             public KinematicCharacterUpdateContext BaseContext;
 
-            private void Execute(ThirdPersonCharacterAspect characterAspect)
+            public void Execute(
+                Entity entity,
+                RefRW<LocalTransform> localTransform,
+                RefRW<KinematicCharacterProperties> characterProperties,
+                RefRW<KinematicCharacterBody> characterBody,
+                RefRW<PhysicsCollider> physicsCollider,
+                RefRW<ThirdPersonCharacterComponent> characterComponent,
+                RefRW<ThirdPersonCharacterControl> characterControl,
+                DynamicBuffer<KinematicCharacterHit> characterHitsBuffer,
+                DynamicBuffer<StatefulKinematicCharacterHit> statefulHitsBuffer,
+                DynamicBuffer<KinematicCharacterDeferredImpulse> deferredImpulsesBuffer,
+                DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits)
             {
-                characterAspect.PhysicsUpdate(ref Context, ref BaseContext);
+                var characterProcessor = new ThirdPersonCharacterProcessor()
+                {
+                    CharacterDataAccess = new KinematicCharacterDataAccess(
+                        entity,
+                        localTransform,
+                        characterProperties,
+                        characterBody,
+                        physicsCollider,
+                        characterHitsBuffer,
+                        statefulHitsBuffer,
+                        deferredImpulsesBuffer,
+                        velocityProjectionHits
+                    ),
+                    CharacterComponent = characterComponent,
+                    CharacterControl = characterControl
+                };
+
+                characterProcessor.PhysicsUpdate(ref Context, ref BaseContext);
             }
 
             public bool OnChunkBegin(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)
@@ -92,7 +118,7 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
                 .Build(ref state);
 
             _context = new ThirdPersonCharacterUpdateContext();
-            _context.OnSystemCreate();
+            _context.OnSystemCreate(ref state);
             _baseContext = new KinematicCharacterUpdateContext();
             _baseContext.OnSystemCreate(ref state);
 
@@ -102,13 +128,13 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            _context.OnSystemUpdate();
+            _context.OnSystemUpdate(ref state);
             _baseContext.OnSystemUpdate(ref state, SystemAPI.Time, SystemAPI.GetSingleton<PhysicsWorldSingleton>());
 
-            var job = new ThirdPersonCharacterVariableUpdateJob
+            ThirdPersonCharacterVariableUpdateJob job = new ThirdPersonCharacterVariableUpdateJob
             {
                 Context = _context,
-                BaseContext = _baseContext
+                BaseContext = _baseContext,
             };
             job.ScheduleParallel();
         }
@@ -120,9 +146,37 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
             public ThirdPersonCharacterUpdateContext Context;
             public KinematicCharacterUpdateContext BaseContext;
 
-            private void Execute(ThirdPersonCharacterAspect characterAspect)
+            public void Execute(
+                Entity entity,
+                RefRW<LocalTransform> localTransform,
+                RefRW<KinematicCharacterProperties> characterProperties,
+                RefRW<KinematicCharacterBody> characterBody,
+                RefRW<PhysicsCollider> physicsCollider,
+                RefRW<ThirdPersonCharacterComponent> characterComponent,
+                RefRW<ThirdPersonCharacterControl> characterControl,
+                DynamicBuffer<KinematicCharacterHit> characterHitsBuffer,
+                DynamicBuffer<StatefulKinematicCharacterHit> statefulHitsBuffer,
+                DynamicBuffer<KinematicCharacterDeferredImpulse> deferredImpulsesBuffer,
+                DynamicBuffer<KinematicVelocityProjectionHit> velocityProjectionHits)
             {
-                characterAspect.VariableUpdate(ref Context, ref BaseContext);
+                var characterProcessor = new ThirdPersonCharacterProcessor()
+                {
+                    CharacterDataAccess = new KinematicCharacterDataAccess(
+                        entity,
+                        localTransform,
+                        characterProperties,
+                        characterBody,
+                        physicsCollider,
+                        characterHitsBuffer,
+                        statefulHitsBuffer,
+                        deferredImpulsesBuffer,
+                        velocityProjectionHits
+                    ),
+                    CharacterComponent = characterComponent,
+                    CharacterControl = characterControl
+                };
+
+                characterProcessor.VariableUpdate(ref Context, ref BaseContext);
             }
 
             public bool OnChunkBegin(in ArchetypeChunk chunk, int unfilteredChunkIndex, bool useEnabledMask, in v128 chunkEnabledMask)

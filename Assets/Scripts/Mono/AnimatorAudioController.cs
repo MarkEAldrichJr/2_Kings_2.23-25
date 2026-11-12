@@ -48,6 +48,14 @@ namespace Mono
                 .WithAll<BearTag, LocalTransform>());
         }
 
+        private void OnDestroy()
+        {
+            //Every avatar creates its own query, so release it with the avatar.
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world is { IsCreated: true } && world.EntityManager.IsQueryValid(_bearEntityQuery))
+                _bearEntityQuery.Dispose();
+        }
+
         public void SetAudioState(SoundClipEnum state)
         {            
             _audioState = state switch

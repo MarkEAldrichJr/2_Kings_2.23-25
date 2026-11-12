@@ -13,8 +13,6 @@ namespace Systems.Player
     [UpdateAfter(typeof(BearAttackSystem))]
     public partial struct ObstacleAttackSystem : ISystem
     {
-        private EntityQuery _obstacleQuery;
-        
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {

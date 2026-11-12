@@ -6,27 +6,27 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
-using UnityEngine.AI;
+using Utility;
 using Random = Unity.Mathematics.Random;
 
 namespace Systems
 {
     public partial struct ChildSpawnerSystem : ISystem
     {
+        private const double MinTimeBetweenSpawns = 0.75d;
+        private const float MaxFrameTimeToSpawn = 1f / 30f;
+
         private EntityQuery _elishaQuery;
         private Random _random;
-        
-        [BurstCompile]
+
+        //Not Burst compiled: the random seed comes from the system clock.
         public void OnCreate(ref SystemState state)
         {
+            _random = RandomUtility.CreateTimeSeeded(1u);
+
             state.RequireForUpdate<DifficultySettings>();
-            
-            _random = Random.CreateFromIndex((uint)(SystemAPI.Time.DeltaTime * 100000));
+            state.RequireForUpdate<DifficultyCurrent>();
             state.RequireForUpdate<EntityPrefabComponent>();
-            
-            var builder = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<DifficultySettings, DifficultyCurrent>();
-            state.RequireForUpdate(state.GetEntityQuery(builder));
 
             var elishaBuilder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<FollowTrail, LocalTransform>()
@@ -39,71 +39,44 @@ namespace Systems
         public void OnUpdate(ref SystemState state)
         {
             //stop spawning if the framerate drops too low.
-            var timeLastFrame = SystemAPI.Time.DeltaTime;
-            if (timeLastFrame > 0.033333f) return;
-            
+            if (SystemAPI.Time.DeltaTime > MaxFrameTimeToSpawn) return;
+
+            var currentTime = SystemAPI.Time.ElapsedTime;
+            var settings = SystemAPI.GetSingleton<DifficultySettings>();
+            var current = SystemAPI.GetSingletonRW<DifficultyCurrent>();
+
+            if (currentTime < current.ValueRO.SpawnFrame) return;
+
+            var timeToSpawnNext = math.max(
+                current.ValueRO.TimeToSpawnNext * settings.SpawnTimerRateChange,
+                MinTimeBetweenSpawns);
+            current.ValueRW.TimeToSpawnNext = timeToSpawnNext;
+            current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext;
+
             var elishaPos = _elishaQuery.GetSingleton<LocalTransform>().Position;
-            var difSettings = SystemAPI.GetSingleton<DifficultySettings>();
-            
+            if (!NavMeshUtility.TryGetRandomPoint(ref _random, elishaPos,
+                    settings.MinMaxSpawnDistance.x, settings.MinMaxSpawnDistance.y, out var spawnPos))
+                return;
+
             var prefabs = SystemAPI.GetSingleton<EntityPrefabComponent>();
-            var roll = _random.NextFloat(0f, 1f);
+            var prefab = PickChildPrefab(ref _random, settings, prefabs);
 
-            Entity prefab;
-            if (roll < difSettings.SpawnBaseChance)
-                prefab = prefabs.BaseChild;
-            else if (roll < difSettings.SpawnFastChance)
-                prefab = prefabs.FastChild;
-            else if (roll < difSettings.SpawnTankyChance)
-                prefab = prefabs.TankyChild;
-            else
-                prefab = prefabs.LargeChild;
+            //Structural change: nothing above may be read through a RefRW after this point.
+            var spawn = state.EntityManager.Instantiate(prefab);
+            var trans = state.EntityManager.GetComponentData<LocalTransform>(spawn);
+            trans.Position = spawnPos;
+            state.EntityManager.SetComponentData(spawn, trans);
+        }
 
-            var currentFrame = SystemAPI.Time.ElapsedTime;
-            
-            foreach (var (settings, current) in SystemAPI
-                         .Query<RefRO<DifficultySettings>, RefRW<DifficultyCurrent>>())
-            {
-                #region SpawnNewChild
+        private static Entity PickChildPrefab(ref Random random, in DifficultySettings settings,
+            in EntityPrefabComponent prefabs)
+        {
+            var roll = random.NextFloat(0f, 1f);
 
-                if (currentFrame < current.ValueRO.SpawnFrame) continue;
-                current.ValueRW.TimeToSpawnNext *= settings.ValueRO.SpawnTimerRateChange;
-
-                current.ValueRW.TimeToSpawnNext = math.clamp(current.ValueRO.TimeToSpawnNext, 0.75f,
-                    double.MaxValue);
-                
-                current.ValueRW.SpawnFrame = currentFrame + current.ValueRO.TimeToSpawnNext;
-
-                var foundValidPos = false;
-                var spawnPos = elishaPos;
-                for (var i = 0; i < 30; i++)
-                {
-                    var randomDir = _random.NextFloat2Direction();
-                    var randomDist = _random.NextFloat(
-                        settings.ValueRO.MinMaxSpawnDistance.x,
-                        settings.ValueRO.MinMaxSpawnDistance.y);
-                    var randomOffset = new float3(randomDir.x * randomDist, 0f,
-                        randomDir.y * randomDist);
-                    var targetPos = elishaPos + randomOffset;
-
-                    if (NavMesh.SamplePosition(targetPos, out var navHit,
-                            15f, NavMesh.AllAreas))
-                    {
-                        spawnPos = navHit.position;
-                        foundValidPos = true;
-                    }
-                    if (foundValidPos) break;
-                }
-
-                if (foundValidPos)
-                {
-                    var spawn = state.EntityManager.Instantiate(prefab);
-                    var trans = state.EntityManager.GetComponentData<LocalTransform>(spawn);
-                
-                    trans.Position = spawnPos;
-                    state.EntityManager.SetComponentData(spawn, trans);
-                }
-                #endregion
-            }
+            if (roll < settings.SpawnBaseChance) return prefabs.BaseChild;
+            if (roll < settings.SpawnFastChance) return prefabs.FastChild;
+            if (roll < settings.SpawnTankyChance) return prefabs.TankyChild;
+            return prefabs.LargeChild;
         }
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
@@ -57,23 +56,38 @@ namespace Unity.Physics.Authoring
             GameObject shapeGameObject = shape.gameObject;
             var body = GetPrimaryBody(shapeGameObject, out bool hasBodyComponent, out bool isStaticBody);
             var child = shapeGameObject;
-            var shapeInstanceID = shape.GetInstanceID();
-
-            var bodyEntity = GetEntity(body, TransformUsageFlags.Dynamic);
-
-            // prepare the static root
-            if (isStaticBody)
-            {
-                var staticRootMarker = CreateAdditionalEntity(TransformUsageFlags.Dynamic, true, "StaticRootBakeMarker");
-                AddComponent(staticRootMarker, new BakeStaticRoot() { Body = bodyEntity, ConvertedBodyInstanceID = body.transform.GetInstanceID() });
-            }
+            var shapeEntityId = shape.GetEntityId();
 
             // Track dependencies to the transforms
             Transform shapeTransform = GetComponent<Transform>(shape);
             Transform bodyTransform = GetComponent<Transform>(body);
+
+            Entity bodyEntity;
+
+            // prepare the static root
+            if (isStaticBody)
+            {
+                bodyEntity = body != shapeGameObject
+                    ? GetEntity(body, TransformUsageFlags.ManualOverride)
+                    : GetEntity(body, TransformUsageFlags.Dynamic);
+
+                var staticRootMarker = CreateAdditionalEntity(TransformUsageFlags.Dynamic, true, "StaticRootBakeMarker");
+                AddComponent(staticRootMarker, new BakeStaticRoot()
+                {
+                    Body = bodyEntity,
+                    ConvertedBodyEntityId = body.transform.GetEntityId(),
+                    BodyLocalToWorld = bodyTransform.localToWorldMatrix,
+                    BodyLossyScale = bodyTransform.lossyScale,
+                });
+            }
+            else
+            {
+                bodyEntity = GetEntity(body, TransformUsageFlags.Dynamic);
+            }
+
             var instance = new ColliderInstanceBaking
             {
-                AuthoringComponentId = shapeInstanceID,
+                AuthoringComponentEntityId = shapeEntityId,
                 BodyEntity = bodyEntity,
                 ShapeEntity = GetEntity(shapeGameObject, TransformUsageFlags.Dynamic),
                 ChildEntity = GetEntity(child, TransformUsageFlags.Dynamic),
@@ -81,12 +95,12 @@ namespace Unity.Physics.Authoring
             };
 
             ForceUniqueColliderAuthoring forceUniqueComponent = body.GetComponent<ForceUniqueColliderAuthoring>();
-            bool isForceUniqueComponentPresent = forceUniqueComponent != null;
+            bool isForceUniqueComponentPresent = forceUniqueComponent != null && forceUniqueComponent.enabled;
 
             var data = GenerateComputationData(shape, bodyTransform, instance, colliderEntity, isForceUniqueComponentPresent);
 
-            data.Instance.ConvertedAuthoringInstanceID = shapeInstanceID;
-            data.Instance.ConvertedBodyInstanceID = bodyTransform.GetInstanceID();
+            data.Instance.ConvertedAuthoringEntityId = shapeEntityId;
+            data.Instance.ConvertedBodyEntityId = bodyTransform.GetEntityId();
 
             var rb = FindFirstEnabledAncestor(shapeGameObject, PhysicsShapeExtensions_NonBursted.s_RigidbodiesBuffer);
             var pb = FindFirstEnabledAncestor(shapeGameObject, PhysicsShapeExtensions_NonBursted.s_PhysicsBodiesBuffer);
@@ -98,11 +112,11 @@ namespace Unity.Physics.Authoring
                 // We need to check that there are no other colliders in the same object, if so, only the first one should do this, otherwise there will be 2 bakers adding this to the entity
                 // This will be needed to trigger BuildCompoundColliderBakingSystem
                 // If they are legacy Colliders and PhysicsShapeAuthoring in the same object, the PhysicsShapeAuthoring will add this
-                if (colliderComponents.Count == 0 && physicsShapeComponents.Count > 0 && physicsShapeComponents[0].GetInstanceID() == shapeInstanceID)
+                if (colliderComponents.Count == 0 && physicsShapeComponents.Count > 0 && physicsShapeComponents[0].GetEntityId() == shapeEntityId)
                 {
                     var entity = GetEntity(TransformUsageFlags.Dynamic);
 
-                    // // Rigid Body bakes always add the PhysicsWorldIndex component and process transform
+                    // Rigid Body baker always adds the PhysicsWorldIndex component and processes the transform
                     if (!hasBodyComponent)
                     {
                         AddSharedComponent(entity, new PhysicsWorldIndex());
@@ -112,7 +126,7 @@ namespace Unity.Physics.Authoring
                     AddComponent(entity, new PhysicsCompoundData()
                     {
                         AssociateBlobToBody = false,
-                        ConvertedBodyInstanceID = shapeInstanceID,
+                        ConvertedBodyEntityId = shapeEntityId,
                         Hash = default,
                     });
                     AddComponent<PhysicsRootBaked>(entity);
@@ -201,7 +215,7 @@ namespace Unity.Physics.Authoring
                             childrenToShape.Add(transform);
                         }
 
-                        DependsOn(meshes.Last());
+                        DependsOn(meshes[^1]);
                     }
                 }
             }
@@ -227,6 +241,8 @@ namespace Unity.Physics.Authoring
                 // Combine submeshes manually
                 numVertices += meshes[i].vertexCount;
                 var combinedSubmeshes = new UnityEngine.Mesh();
+				if (currentMesh.vertexCount > UInt16.MaxValue)
+					combinedSubmeshes.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 combinedSubmeshes.vertices = currentMesh.vertices;
 
                 var combinedIndices = new List<int>();
@@ -261,7 +277,7 @@ namespace Unity.Physics.Authoring
                 Instance = colliderInstance,
                 Material = ProduceMaterial(shape),
                 CollisionFilter = ProduceCollisionFilter(shape),
-                ForceUniqueIdentifier = isUnique ? (uint)shape.GetInstanceID() : 0u
+                ForceUniqueIdentifier = isUnique ? shape.ForceUniqueID : 0u
             };
 
             var shapeTransform = shape.transform;

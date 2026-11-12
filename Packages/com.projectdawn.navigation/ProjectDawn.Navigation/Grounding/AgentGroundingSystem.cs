@@ -78,7 +78,7 @@ namespace ProjectDawn.Navigation
         public void Execute([EntityIndexInQuery] int index, ref AgentBody body, in LocalTransform transform)
         {
             var hit = RaycastHits[index];
-            if (hit.colliderInstanceID == 0)
+            if (hit.colliderEntityId == EntityId.None)
                 return;
 
             var projectedForce = math.normalizesafe((float3)Vector3.ProjectOnPlane(body.Force, hit.normal));
@@ -164,7 +164,7 @@ namespace ProjectDawn.Navigation
         public void Execute([EntityIndexInQuery] int index, ref LocalTransform transform, in AgentGrounding gravity, in AgentShape shape)
         {
             var hit = RaycastHits[index];
-            if (hit.colliderInstanceID == 0)
+            if (hit.colliderEntityId == EntityId.None)
                 return;
 
             transform.Position.y = hit.point.y;

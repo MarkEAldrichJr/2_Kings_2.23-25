@@ -1,4 +1,5 @@
-﻿using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts;
+﻿using Component;
+using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;

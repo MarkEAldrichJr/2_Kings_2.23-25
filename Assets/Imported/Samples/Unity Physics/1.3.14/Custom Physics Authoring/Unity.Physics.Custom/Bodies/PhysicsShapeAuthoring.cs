@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using Unity.Burst;
 using Unity.Collections;
@@ -9,6 +8,10 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace Unity.Physics.Authoring
 {
@@ -22,11 +25,18 @@ namespace Unity.Physics.Authoring
     [Icon(k_IconPath)]
 #endif
     [AddComponentMenu("Entities/Physics/Physics Shape")]
-    public sealed class PhysicsShapeAuthoring : MonoBehaviour, IInheritPhysicsMaterialProperties, ISerializationCallbackReceiver
+    public sealed class PhysicsShapeAuthoring : MonoBehaviour, IInheritPhysicsMaterialProperties
     {
         const string k_IconPath = "Packages/com.unity.physics/Unity.Physics.Editor/Editor Default Resources/Icons/d_BoxCollider@64.png";
 
         PhysicsShapeAuthoring() {}
+
+        internal uint ForceUniqueID => m_ForceUniqueID ^ m_PrefabInstanceID; // Note: incorporate prefab instance ID for uniqueness in prefab instances
+        [SerializeField, HideInInspector]
+        uint m_ForceUniqueID = 0;
+
+        [SerializeField, HideInInspector]
+        uint m_PrefabInstanceID = 0;
 
         [Serializable]
         struct CylindricalProperties
@@ -150,6 +160,18 @@ namespace Unity.Physics.Authoring
         }
 
         public CustomPhysicsMaterialTags CustomTags { get => m_Material.CustomTags; set => m_Material.CustomTags = value; }
+
+        public bool OverrideDetailedStaticMeshCollision
+        {
+            get => m_Material.OverrideDetailedStaticMeshCollision;
+            set => m_Material.OverrideDetailedStaticMeshCollision = value;
+        }
+
+        public PhysicsMaterialFlag DetailedStaticMeshCollision
+        {
+            get => m_Material.DetailedStaticMeshCollision;
+            set => m_Material.DetailedStaticMeshCollision = value;
+        }
 
         [SerializeField]
         PhysicsMaterialProperties m_Material = new PhysicsMaterialProperties(true);
@@ -617,7 +639,7 @@ namespace Unity.Physics.Authoring
             m_PrimitiveOrientation = geometry.OrientationEuler;
 
             var radius = math.max(0f, geometry.Radius);
-            var height = math.max(0f, geometry.Height);
+            var height = math.max(radius * 2f, geometry.Height);
             m_PrimitiveSize = new float3(radius * 2f, radius * 2f, height);
 
             SyncCapsuleProperties();
@@ -722,27 +744,55 @@ namespace Unity.Physics.Authoring
             // included so tick box appears in Editor
         }
 
-        const int k_LatestVersion = 1;
+        const int k_VersionAddedForceUniqueID = 2; // added ForceUniqueID for stable artifact IDs
+        const int k_VersionAddedPrefabInstanceID = 3; // added m_PrefabInstanceID for unique ForceUniqueID across prefab instances
+        const int k_LatestVersion = k_VersionAddedPrefabInstanceID;
 
-        [SerializeField]
-        int m_SerializedVersion = 0;
+        [SerializeField, HideInInspector]
+        int m_SerializedVersion = k_LatestVersion;
 
-        void ISerializationCallbackReceiver.OnBeforeSerialize() {}
+        internal bool NeedsVersionUpgrade => m_NeedsVersionUpgrade;
+        bool m_NeedsVersionUpgrade = false;
 
-        void ISerializationCallbackReceiver.OnAfterDeserialize() => UpgradeVersionIfNecessary();
+#if UNITY_EDITOR
+        static string s_LastWarnedPath;
+        static double s_NextWarningTime;
+#endif
 
-#pragma warning disable 618
         void UpgradeVersionIfNecessary()
         {
             if (m_SerializedVersion < k_LatestVersion)
             {
-                // old data from version < 1 have been removed
-                if (m_SerializedVersion < 1)
-                    m_SerializedVersion = 1;
+                m_SerializedVersion = k_LatestVersion;
+
+                m_NeedsVersionUpgrade = true;
+
+#if UNITY_EDITOR
+                if (PrefabUtility.IsPartOfAnyPrefab(this) || gameObject.scene.IsValid())
+                {
+                    // Inform user that scene needs to be saved:
+
+                    var scenePath = gameObject.scene.path;
+
+                    if (string.IsNullOrEmpty(scenePath))
+                    {
+                        var gameObjectPath = UnityEditor.Search.SearchUtils.GetHierarchyPath(gameObject);
+                        UnityEngine.Debug.LogWarning("A Physics Shape component in game object '" + gameObjectPath + "' needs to be upgraded. "
+                            + "To apply the upgrade, open and re-save the containing asset, " +
+                            "or use the automatic version upgrade tool under 'Tools -> Unity Physics -> Upgrade Physics Shape Versions'.", gameObject);
+                    }
+                    else if (scenePath != s_LastWarnedPath || EditorApplication.timeSinceStartup > s_NextWarningTime)
+                    {
+                        UnityEngine.Debug.LogWarning("A Physics Shape component in a scene needs to be upgraded. To apply the upgrade, open and re-save the scene '" + scenePath + "', " +
+                            "or use the automatic version upgrade tool under 'Tools -> Unity Physics -> Upgrade Physics Shape Versions'.");
+
+                        s_LastWarnedPath = scenePath;
+                        s_NextWarningTime = EditorApplication.timeSinceStartup + 5f;
+                    }
+                }
+#endif
             }
         }
-
-#pragma warning restore 618
 
         static void Validate(ref CylindricalProperties props)
         {
@@ -752,7 +802,38 @@ namespace Unity.Physics.Authoring
 
         void OnValidate()
         {
-            UpgradeVersionIfNecessary();
+            if (m_ForceUniqueID == 0)
+            {
+                m_ForceUniqueID = (uint)UnityEngine.Random.Range(1, Int32.MaxValue);
+            }
+
+#if UNITY_EDITOR
+            // Case: Unique shape in a prefab instance:
+            // The force unique IDs of multiple physics shape instances stemming from the same prefab will all be identical.
+            // So, in order to assign their resultant baked colliders a unique "force unique id", thereby ensuring
+            // that the resultant baked colliders are indeed unique, we need to incorporate an extra unique identifier
+            // representing the prefab instance into the force unique ID (see ForceUniqueID property above).
+            // This can be achieved using the targetPrefabId from the GlobalObjectId of the shape's game object, which is
+            // guaranteed to be unique for each prefab instance in the scene and stable across reloads and sessions.
+
+            var objectId = GlobalObjectId.GetGlobalObjectIdSlow(gameObject);
+            var prefabInstanceID = (uint)objectId.targetPrefabId;
+            if (prefabInstanceID != m_PrefabInstanceID)
+            {
+                // Note: we get here if this component is part of a prefab instance, either newly created (in which
+                // case m_PrefabInstanceID is zero initially) or duplicated (in which case the current m_PrefabInstanceID
+                // matches that of the original prefab instance and needs to be updated to the id of the new instance
+                // in order to be unique).
+
+                // Explicitly mark prefab instance as dirty so that the change gets saved alongside the prefab instance.
+                // Otherwise, the m_PrefabInstanceID value in the prefab would be used, which is not unique
+                // and would thus not allow creating unique colliders.
+                Undo.RecordObject(this, "Acquire Prefab Instance ID");
+                PrefabUtility.RecordPrefabInstancePropertyModifications(this);
+
+                m_PrefabInstanceID = prefabInstanceID;
+            }
+#endif
 
             m_PrimitiveSize = math.max(m_PrimitiveSize, new float3());
             Validate(ref m_Capsule);
@@ -789,6 +870,8 @@ namespace Unity.Physics.Authoring
             m_ConvexHullGenerationParameters.OnValidate();
 
             PhysicsMaterialProperties.OnValidate(ref m_Material, true);
+
+            UpgradeVersionIfNecessary();
         }
 
         // matrix to transform point from shape space into world space

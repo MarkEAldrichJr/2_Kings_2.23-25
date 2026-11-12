@@ -1,4 +1,4 @@
-﻿using Authoring;
+﻿using Component;
 using Unity.Collections;
 using Unity.Entities;
 

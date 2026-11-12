@@ -58,6 +58,12 @@ namespace Mono
         private void MatchCharacterToAnimatorSpawn()
         {
             var spawnEntities = GetPlayerSpawnEntities(_entityManager);
+            if (spawnEntities.Length == 0)
+            {
+                Debug.LogWarning("No PlayerSpawnAuthoring found in the scene. Spawning the player at the prefab's position.");
+                return;
+            }
+            
             var spawnEntity = spawnEntities[Random.Range(0, spawnEntities.Length)];
             var spawnTransform = _entityManager.GetComponentData<LocalToWorld>(spawnEntity);
             

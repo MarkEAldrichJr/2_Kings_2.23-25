@@ -3,10 +3,17 @@ using Authoring;
 using Component;
 using Component.NPCs;
 using Mono;
+using Systems.Animations;
 using Unity.Entities;
 
 namespace Systems
 {
+    /// <summary>
+    /// Runs between the system that flags animation changes and the one that consumes the flag.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(AnimationStateDiscoverySystem))]
+    [UpdateBefore(typeof(AnimationSystem))]
     public partial struct PlayAnimationAudioSystem : ISystem
     {
         public void OnUpdate(ref SystemState state)
@@ -19,7 +26,7 @@ namespace Systems
         private void HandleBearSounds(ref SystemState state)
         {
             foreach (var (audioRef, animationState) in SystemAPI
-                         .Query<RefRW<AudioRefComponent>, RefRO<AnimationStateComp>>()
+                         .Query<RefRO<AudioRefComponent>, RefRO<AnimationStateComp>>()
                          .WithAll<BearTag>())
             {
                 if (!animationState.ValueRO.HasChangedThisFrame) continue;
@@ -36,7 +43,7 @@ namespace Systems
                     _ => throw new ArgumentOutOfRangeException()
                 };
 
-                audioRef.ValueRW.AudioControllerGo.Value.SetAudioState(soundClipEnum);
+                audioRef.ValueRO.AudioControllerGo.Value.SetAudioState(soundClipEnum);
             }
         }
 

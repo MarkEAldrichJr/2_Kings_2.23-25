@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using Component;
+﻿using Component;
 using Component.NPCs;
 using Unity.Burst;
 using Unity.Collections;
@@ -14,21 +13,13 @@ namespace Systems.General
     {
         protected override void OnUpdate()
         {
-            var killedGameObjects = new List<GameObject>();
-            
             foreach (var animatorRef in SystemAPI
                          .Query<RefRO<AnimatorRefComponent>>()
                          .WithAll<KillTag>())
             {
-                var animator = animatorRef.ValueRO.AnimatorGo.Value.gameObject;
-                killedGameObjects.Add(animator);
+                var animator = animatorRef.ValueRO.AnimatorGo.Value;
+                if (animator) Object.Destroy(animator.gameObject);
             }
-
-            for (var i = 0; i < killedGameObjects.Count; i++)
-            {
-                Object.Destroy(killedGameObjects[i]);
-            }
-            killedGameObjects.Clear();
         }
     }
 

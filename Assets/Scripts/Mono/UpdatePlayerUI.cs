@@ -35,7 +35,14 @@ namespace Mono
 
         private void MoveElishaFaceOverElisha()
         {
-            var elishaPos = _elishaQuery.GetSingleton<LocalTransform>().Position;
+            //Elisha is missing while the subscene is still loading, and after a game over.
+            if (!_elishaQuery.TryGetSingleton<LocalTransform>(out var elishaTransform))
+            {
+                elishaFace.gameObject.SetActive(false);
+                return;
+            }
+            
+            var elishaPos = elishaTransform.Position;
             elishaPos.y += 4f;
 
 

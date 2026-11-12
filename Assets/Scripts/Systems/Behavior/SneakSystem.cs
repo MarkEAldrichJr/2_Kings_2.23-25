@@ -12,12 +12,12 @@ namespace Systems.Behavior
     public partial struct SneakSystem : ISystem
     {
         private EntityQuery _elishaQuery;
-        
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
             var builder = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<LocalTransform, MoveToTargetFlag>();
+                .WithAll<SneakFlag, AgentBody, AgentLocomotion, MoveSpeeds>();
             state.RequireForUpdate(state.GetEntityQuery(builder));
 
             var elishaBuilder = new EntityQueryBuilder(Allocator.Temp)
@@ -30,17 +30,15 @@ namespace Systems.Behavior
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var elishaTransforms = _elishaQuery.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-            var elishaPos = elishaTransforms[0].Position;
-            elishaTransforms.Dispose();
-            
+            var elishaPos = _elishaQuery.GetSingleton<LocalTransform>().Position;
+
             foreach (var (body, locomotion, speeds) in SystemAPI
                          .Query<RefRW<AgentBody>, RefRW<AgentLocomotion>, RefRO<MoveSpeeds>>()
                          .WithAll<SneakFlag>())
             {
                 var dist = math.distancesq(body.ValueRO.Destination, elishaPos);
                 if (dist < 0.2f) continue;
-                
+
                 body.ValueRW.SetDestination(elishaPos);
                 body.ValueRW.IsStopped = false;
                 locomotion.ValueRW.Speed = speeds.ValueRO.WalkSpeed;

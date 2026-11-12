@@ -28,7 +28,7 @@ namespace Authoring
                 AddComponent(entity, new DifficultySettings
                 {
                     SpawnTimerRateChange = authoring.spawnTimeDropPerSpawn,
-                    MinMaxSpawnDistance = new float2(authoring.minSpawnDistance, authoring.minSpawnDistance),
+                    MinMaxSpawnDistance = new float2(authoring.minSpawnDistance, authoring.maxSpawnDistance),
                     SpawnBaseChance = authoring.spawnBaseChance,
                     SpawnFastChance = authoring.spawnFastChance,
                     SpawnTankyChance = authoring.spawnTankyChance

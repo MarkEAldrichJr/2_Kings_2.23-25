@@ -28,7 +28,7 @@ namespace Systems.Elisha
                 faith.ValueRW.TimeSinceLastDamage += deltaTime;
                 var totalDamage = 0f;
                 
-                if (damage.Length > 0f)
+                if (damage.Length > 0)
                 {
                     faith.ValueRW.TimeSinceLastDamage = 0f;
                     for (var i = 0; i < damage.Length; i++)
