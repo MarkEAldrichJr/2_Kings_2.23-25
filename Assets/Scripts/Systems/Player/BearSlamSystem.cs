@@ -41,6 +41,7 @@ namespace Systems.Player
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            var elapsedTime = SystemAPI.Time.ElapsedTime;
             var landings = new NativeList<Entity>(Allocator.Temp);
 
             foreach (var (control, body, slam, animationRequest, entity) in SystemAPI
@@ -53,6 +54,7 @@ namespace Systems.Player
                     if (!body.ValueRO.IsGrounded) continue;
 
                     slam.ValueRW.IsSlamming = false;
+                    slam.ValueRW.JumpLockedUntil = elapsedTime + slam.ValueRO.JumpLockTime;
                     landings.Add(entity);
                     continue;
                 }

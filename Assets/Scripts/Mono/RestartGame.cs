@@ -13,7 +13,7 @@ namespace Mono
         [SerializeField] private TextMeshProUGUI timerText;
         [SerializeField] private TextMeshProUGUI promptText;
         [SerializeField] private float timer;
-        [SerializeField] private string sceneToLoad = "MainGameScene";
+        [SerializeField] private string sceneToLoad = "MainMenu";
 
         private float _timeLeft;
         private string _timeWritten;

@@ -4,8 +4,9 @@ using UnityEngine;
 namespace Mono
 {
     /// <summary>
-    /// Turns a child's avatar into a physics ragdoll when it dies. The ragdoll is built at runtime
-    /// from the humanoid rig, so the avatar prefabs need no setup, and it removes itself after a while.
+    /// Turns a child's avatar into a physics ragdoll. A dead child stays a ragdoll until it is
+    /// removed; a knocked down child is a ragdoll until it gets back up (Recover). The ragdoll is
+    /// built at runtime from the humanoid rig, so the avatar prefabs need no setup.
     /// </summary>
     public class ChildRagdoll : MonoBehaviour
     {
@@ -14,32 +15,64 @@ namespace Mono
         private const float TotalMass = 30f;
         private const float RandomSpin = 6f;
 
-        private static readonly Queue<ChildRagdoll> ActiveRagdolls = new();
+        private static readonly Queue<ChildRagdoll> DeadRagdolls = new();
 
         private readonly List<Rigidbody> _bodies = new();
+        private readonly List<Joint> _joints = new();
+        private readonly List<Collider> _colliders = new();
+        private Transform _hips;
 
         /// <summary>
-        /// Throws the avatar as a ragdoll, or destroys it if ragdolls are switched off in the options.
+        /// A child has died: throws the avatar as a ragdoll and removes it after a while, or
+        /// destroys it straight away if ragdolls are switched off in the options.
         /// </summary>
         public static void LaunchOrDestroy(GameObject avatar, Vector3 velocity)
         {
             if (!avatar) return;
 
-            if (!GameSettings.RagdollsEnabled || !avatar.TryGetComponent<Animator>(out var animator) ||
-                !animator.isHuman)
+            if (!TryThrow(avatar, velocity, out var ragdoll))
             {
                 Destroy(avatar);
                 return;
             }
 
-            StopCharacterBehaviours(avatar);
-
-            var ragdoll = avatar.AddComponent<ChildRagdoll>();
-            ragdoll.Build(animator);
-            ragdoll.Throw(velocity);
             Destroy(avatar, Lifetime);
-
             TrackAndTrim(ragdoll);
+        }
+
+        /// <summary>
+        /// A child survived a hit: throws the avatar as a ragdoll that Recover later stands back up.
+        /// Returns false if ragdolls are switched off, in which case the avatar is left alone.
+        /// </summary>
+        public static bool Knockdown(GameObject avatar, Vector3 velocity)
+        {
+            return avatar && TryThrow(avatar, velocity, out _);
+        }
+
+        /// <summary>
+        /// Removes the ragdoll physics and hands the avatar back to its animator.
+        /// </summary>
+        public static void Recover(GameObject avatar)
+        {
+            if (!avatar || !avatar.TryGetComponent<ChildRagdoll>(out var ragdoll)) return;
+
+            ragdoll.RemovePhysics();
+            Destroy(ragdoll);
+
+            if (avatar.TryGetComponent<Animator>(out var animator)) animator.enabled = true;
+            if (avatar.TryGetComponent<AnimatorAudioController>(out var audioController)) audioController.enabled = true;
+        }
+
+        /// <summary>
+        /// Where a ragdolled avatar's body currently is.
+        /// </summary>
+        public static bool TryGetBodyPosition(GameObject avatar, out Vector3 position)
+        {
+            position = default;
+            if (!avatar || !avatar.TryGetComponent<ChildRagdoll>(out var ragdoll) || !ragdoll._hips) return false;
+
+            position = ragdoll._hips.position;
+            return true;
         }
 
         /// <summary>
@@ -62,42 +95,63 @@ namespace Mono
         }
 
         /// <summary>
-        /// Keeps the number of live ragdolls bounded by removing the oldest ones.
+        /// Makes the avatar a ragdoll if it isn't one already, then throws it.
+        /// </summary>
+        private static bool TryThrow(GameObject avatar, Vector3 velocity, out ChildRagdoll ragdoll)
+        {
+            ragdoll = null;
+            if (!GameSettings.RagdollsEnabled) return false;
+            if (!avatar.TryGetComponent<Animator>(out var animator) || !animator.isHuman) return false;
+
+            if (!avatar.TryGetComponent(out ragdoll))
+            {
+                StopCharacterBehaviours(avatar);
+                ragdoll = avatar.AddComponent<ChildRagdoll>();
+                ragdoll.Build(animator);
+            }
+
+            ragdoll.Throw(velocity);
+            return true;
+        }
+
+        /// <summary>
+        /// Keeps the number of dead ragdolls bounded by removing the oldest ones.
         /// </summary>
         private static void TrackAndTrim(ChildRagdoll ragdoll)
         {
-            ActiveRagdolls.Enqueue(ragdoll);
+            DeadRagdolls.Enqueue(ragdoll);
 
-            while (ActiveRagdolls.Count > MaxRagdolls)
+            while (DeadRagdolls.Count > MaxRagdolls)
             {
-                var oldest = ActiveRagdolls.Dequeue();
+                var oldest = DeadRagdolls.Dequeue();
                 if (oldest) Destroy(oldest.gameObject);
             }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => ActiveRagdolls.Clear();
+        private static void ResetStatics() => DeadRagdolls.Clear();
 
         private void Build(Animator animator)
         {
-            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            if (!hips) return;
+            _hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            if (!_hips) return;
 
             var chest = animator.GetBoneTransform(HumanBodyBones.Chest);
             if (!chest) chest = animator.GetBoneTransform(HumanBodyBones.Spine);
             var head = animator.GetBoneTransform(HumanBodyBones.Head);
 
-            var hipsBody = AddTorsoPart(hips, chest ? chest : head, 0.25f);
+            var hipsBody = AddTorsoPart(_hips, chest ? chest : head, 0.25f);
             var chestBody = chest ? AddTorsoPart(chest, head, 0.25f) : hipsBody;
             if (chest) Connect(chestBody, hipsBody, 25f);
 
             if (head)
             {
                 var headBody = AddBody(head, 0.1f);
-                var headRadius = GetLocalLength(head, chest ? chest : hips) * 0.5f;
+                var headRadius = GetLocalLength(head, chest ? chest : _hips) * 0.5f;
                 var headCollider = head.gameObject.AddComponent<SphereCollider>();
                 headCollider.radius = headRadius;
                 headCollider.center = head.InverseTransformDirection(Vector3.up) * headRadius;
+                _colliders.Add(headCollider);
                 Connect(headBody, chestBody, 35f);
             }
 
@@ -114,6 +168,20 @@ namespace Mono
                 body.linearVelocity = velocity;
                 body.angularVelocity = Random.insideUnitSphere * RandomSpin;
             }
+        }
+
+        /// <summary>
+        /// Joints go first: a Rigidbody can't be removed while a joint still depends on it.
+        /// </summary>
+        private void RemovePhysics()
+        {
+            foreach (var joint in _joints) DestroyImmediate(joint);
+            foreach (var bodyCollider in _colliders) DestroyImmediate(bodyCollider);
+            foreach (var body in _bodies) DestroyImmediate(body);
+
+            _joints.Clear();
+            _colliders.Clear();
+            _bodies.Clear();
         }
 
         /// <summary>
@@ -148,6 +216,7 @@ namespace Mono
             var toNext = next ? bone.InverseTransformPoint(next.position) : Vector3.up * length;
             box.center = toNext * 0.5f;
             box.size = Vector3.one * length;
+            _colliders.Add(box);
             return body;
         }
 
@@ -161,7 +230,7 @@ namespace Mono
             return body;
         }
 
-        private static void AddCapsuleTowards(Transform bone, Transform next)
+        private void AddCapsuleTowards(Transform bone, Transform next)
         {
             var toNext = bone.InverseTransformPoint(next.position);
             var length = toNext.magnitude;
@@ -170,9 +239,10 @@ namespace Mono
             capsule.center = toNext * 0.5f;
             capsule.height = length;
             capsule.radius = length * 0.2f;
+            _colliders.Add(capsule);
         }
 
-        private static void Connect(Rigidbody body, Rigidbody parent, float swingLimit)
+        private void Connect(Rigidbody body, Rigidbody parent, float swingLimit)
         {
             var joint = body.gameObject.AddComponent<CharacterJoint>();
             joint.connectedBody = parent;
@@ -181,6 +251,7 @@ namespace Mono
             joint.highTwistLimit = new SoftJointLimit { limit = swingLimit * 0.5f };
             joint.swing1Limit = new SoftJointLimit { limit = swingLimit };
             joint.swing2Limit = new SoftJointLimit { limit = swingLimit };
+            _joints.Add(joint);
         }
 
         private static float GetLocalLength(Transform bone, Transform other)

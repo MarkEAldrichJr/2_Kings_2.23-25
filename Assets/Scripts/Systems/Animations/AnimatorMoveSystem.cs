@@ -1,4 +1,5 @@
 ﻿using Component;
+using Component.NPCs;
 using Unity.Entities;
 using Unity.Transforms;
 
@@ -14,7 +15,10 @@ namespace Systems.Animations
 
         protected override void OnUpdate()
         {
-            foreach (var (trans, animator) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<AnimatorRefComponent>>())
+            //A knocked down child's avatar is a ragdoll, and its entity follows the avatar instead.
+            foreach (var (trans, animator) in SystemAPI
+                         .Query<RefRO<LocalTransform>, RefRO<AnimatorRefComponent>>()
+                         .WithNone<KnockedDown>())
             {
                 var goTransform = animator.ValueRO.TransGo;
 

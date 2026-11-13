@@ -144,6 +144,8 @@ namespace Systems.Player
             var avatar = animator ? animator.gameObject : null;
             if (avatar)
             {
+                //A knocked down child is a live ragdoll. It has to stop being one before it is carried.
+                ChildRagdoll.Recover(avatar);
                 ChildRagdoll.StopCharacterBehaviours(avatar);
                 ChildRagdoll.SetVisible(avatar, false);
             }

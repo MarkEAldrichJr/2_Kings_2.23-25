@@ -20,6 +20,8 @@ namespace Authoring
         [SerializeField] private float slamPlungeSpeed = 22f;
         [Tooltip("How hard children are thrown away from the landing spot.")]
         [SerializeField] private float slamPushSpeed = 9f;
+        [Tooltip("Seconds after a slam lands before the bear can jump again, so slams cannot be spammed.")]
+        [SerializeField] private float slamJumpDelay = 2f;
 
         [Header("Devour")]
         [SerializeField] private float devourRange = 3.25f;
@@ -52,7 +54,8 @@ namespace Authoring
                 {
                     Radius = authoring.slamRadius,
                     PlungeSpeed = authoring.slamPlungeSpeed,
-                    PushSpeed = authoring.slamPushSpeed
+                    PushSpeed = authoring.slamPushSpeed,
+                    JumpLockTime = authoring.slamJumpDelay
                 });
 
                 AddComponent(e, new BearDevour

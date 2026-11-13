@@ -70,6 +70,7 @@ namespace Systems.Player
                 if (hitsToKill.Value > 0)
                 {
                     entityManager.SetComponentData(child, hitsToKill);
+                    KnockDown(entityManager, child, GetFlingVelocity(childPosition, hit));
                     continue;
                 }
 
@@ -148,6 +149,19 @@ namespace Systems.Player
             entityManager.AddComponent<KillTag>(killList.AsArray());
             AwardScore(entityManager, attacker, broken * ScoreValues.BarrierBroken, 0, broken);
             return broken;
+        }
+
+        /// <summary>
+        /// A child that survives a hit is thrown and gets back up (ChildKnockdownSystem). Large
+        /// children, the ones that knock the bear back, stay on their feet.
+        /// </summary>
+        private static void KnockDown(EntityManager entityManager, Entity child, float3 throwVelocity)
+        {
+            if (!entityManager.HasComponent<KnockedDown>(child)) return;
+            if (entityManager.HasComponent<Knockback>(child)) return;
+
+            entityManager.SetComponentData(child, new KnockedDown { ThrowVelocity = throwVelocity });
+            entityManager.SetComponentEnabled<KnockedDown>(child, true);
         }
 
         public static void AwardScore(EntityManager entityManager, Entity bear, int points, int kills,

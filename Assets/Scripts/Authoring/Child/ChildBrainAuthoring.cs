@@ -30,6 +30,7 @@ namespace Authoring
                 AddComponent<FleeFlag>(entity);
                 AddComponent<StartFleeFlag>(entity);
                 AddComponent<SneakFlag>(entity);
+                AddComponent<KnockedDown>(entity);
                 AddComponent(entity, new Detection
                 {
                     DetectionRadius = authoring.detectionRadius,
@@ -45,6 +46,7 @@ namespace Authoring
                 SetComponentEnabled<SneakFlag>(entity, false);
                 SetComponentEnabled<FleeFlag>(entity, false);
                 SetComponentEnabled<StartFleeFlag>(entity, false);
+                SetComponentEnabled<KnockedDown>(entity, false);
             }
         }
     }

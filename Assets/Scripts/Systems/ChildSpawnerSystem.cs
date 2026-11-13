@@ -13,7 +13,6 @@ namespace Systems
 {
     public partial struct ChildSpawnerSystem : ISystem
     {
-        private const double MinTimeBetweenSpawns = 0.75d;
         private const float MaxFrameTimeToSpawn = 1f / 30f;
 
         private EntityQuery _elishaQuery;
@@ -49,7 +48,7 @@ namespace Systems
 
             var timeToSpawnNext = math.max(
                 current.ValueRO.TimeToSpawnNext * settings.SpawnTimerRateChange,
-                MinTimeBetweenSpawns);
+                (double)settings.MinSpawnTime);
             current.ValueRW.TimeToSpawnNext = timeToSpawnNext;
             current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext;
 

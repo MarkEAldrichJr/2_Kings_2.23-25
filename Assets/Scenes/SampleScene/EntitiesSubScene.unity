@@ -8532,7 +8532,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   initialSpawnTime: 5
-  spawnTimeDropPerSpawn: 0.98
+  spawnTimeDropPerSpawn: 0.99
+  minSpawnTime: 1
   minSpawnDistance: 50
   maxSpawnDistance: 75
   spawnBaseChance: 0.5

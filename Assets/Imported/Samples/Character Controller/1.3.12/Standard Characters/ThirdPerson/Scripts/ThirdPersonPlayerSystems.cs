@@ -1,3 +1,4 @@
+using Component;
 using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts.OrbitCamera;
 using Unity.Burst;
 using Unity.CharacterController;
@@ -63,6 +64,7 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         public void OnUpdate(ref SystemState state)
         {
             var tick = SystemAPI.GetSingleton<Common.Scripts.FixedTickSystem.FixedTickSingleton>().Tick;
+            var elapsedTime = SystemAPI.Time.ElapsedTime;
 
             foreach (var (playerInputs, player) in SystemAPI.Query<RefRO<ThirdPersonPlayerInputs>, RefRO<ThirdPersonPlayer>>().WithAll<Simulate>())
             {
@@ -89,8 +91,10 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
                     characterControl.MoveVector = playerInputs.ValueRO.MoveInput.y * cameraForwardOnUpPlane + playerInputs.ValueRO.MoveInput.x * cameraRight;
                     characterControl.MoveVector = MathUtilities.ClampToMaxLength(characterControl.MoveVector, 1f);
 
-                    // Jump
-                    characterControl.Jump = playerInputs.ValueRO.JumpPressed.IsSet(tick);
+                    // Jump. A bear cannot jump again for a moment after a slam lands.
+                    var isJumpLocked = SystemAPI.HasComponent<BearSlam>(player.ValueRO.ControlledCharacter) &&
+                                       SystemAPI.GetComponent<BearSlam>(player.ValueRO.ControlledCharacter).JumpLockedUntil > elapsedTime;
+                    characterControl.Jump = !isJumpLocked && playerInputs.ValueRO.JumpPressed.IsSet(tick);
                     
                     //Attack and Devour are read at a variable rate, so a press is latched here and
                     //cleared by BearInputResetSystem. Assigning would lose it on frames with two fixed steps.

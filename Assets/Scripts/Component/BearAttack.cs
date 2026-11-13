@@ -29,8 +29,10 @@ namespace Component
         public float Radius;
         public float PlungeSpeed;
         public float PushSpeed;
+        public float JumpLockTime;     //seconds after a slam lands before the bear can jump again
 
         public bool IsSlamming;
+        public double JumpLockedUntil;
     }
 
     /// <summary>
