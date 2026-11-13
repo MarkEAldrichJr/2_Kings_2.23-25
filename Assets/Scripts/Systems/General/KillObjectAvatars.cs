@@ -1,24 +1,41 @@
 ﻿using Component;
 using Component.NPCs;
+using Mono;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Systems.General
 {
+    /// <summary>
+    /// The velocity a killed child's ragdoll is thrown with.
+    /// </summary>
+    public struct DeathImpulse : IComponentData
+    {
+        public float3 Value;
+    }
+    
     [UpdateInGroup(typeof(LateSimulationSystemGroup))]
     [UpdateBefore(typeof(KillEntities))]
     public partial class KillObjectAvatars : SystemBase
     {
         protected override void OnUpdate()
         {
-            foreach (var animatorRef in SystemAPI
+            foreach (var (animatorRef, entity) in SystemAPI
                          .Query<RefRO<AnimatorRefComponent>>()
-                         .WithAll<KillTag>())
+                         .WithAll<KillTag>()
+                         .WithEntityAccess())
             {
                 var animator = animatorRef.ValueRO.AnimatorGo.Value;
-                if (animator) Object.Destroy(animator.gameObject);
+                if (!animator) continue;
+
+                //Children killed by a bear are thrown as ragdolls. Everything else just disappears.
+                if (SystemAPI.HasComponent<DeathImpulse>(entity))
+                    ChildRagdoll.LaunchOrDestroy(animator.gameObject, SystemAPI.GetComponent<DeathImpulse>(entity).Value);
+                else
+                    Object.Destroy(animator.gameObject);
             }
         }
     }
@@ -42,7 +59,10 @@ namespace Systems.General
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            state.EntityManager.DestroyEntity(_killQuery);
+            //Destroying by array also takes each entity's linked children (a bear's camera target,
+            //for example). Destroying by query throws when those children aren't in the query.
+            var killed = _killQuery.ToEntityArray(Allocator.Temp);
+            state.EntityManager.DestroyEntity(killed);
         }
     }
 }

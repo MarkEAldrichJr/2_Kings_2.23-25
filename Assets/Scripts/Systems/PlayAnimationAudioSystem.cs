@@ -38,6 +38,9 @@ namespace Systems
                     AnimationStateEnum.Run => SoundClipEnum.Run,
                     AnimationStateEnum.Jump => SoundClipEnum.Jump,
                     AnimationStateEnum.Attack => SoundClipEnum.Attack,
+                    AnimationStateEnum.Slam => SoundClipEnum.Attack,
+                    AnimationStateEnum.Devour => SoundClipEnum.Attack,
+                    AnimationStateEnum.Spit => SoundClipEnum.Attack,
                     AnimationStateEnum.Prone => SoundClipEnum.Idle,
                     AnimationStateEnum.Fear => SoundClipEnum.Idle,
                     _ => throw new ArgumentOutOfRangeException()

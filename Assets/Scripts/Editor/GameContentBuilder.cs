@@ -1,0 +1,1130 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Authoring;
+using Mono;
+using Systems.General;
+using TMPro;
+using Unity.Physics.Authoring;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Random = System.Random;
+
+namespace EditorTools
+{
+    /// <summary>
+    /// Generates the placeholder content the game needs: barrier, city gate and particle prefabs,
+    /// the bear's extra animation states, and the menu and victory scenes. Everything is built
+    /// from primitives so real art can replace it prefab by prefab. Safe to run again.
+    /// </summary>
+    public static class GameContentBuilder
+    {
+        private const string MaterialsFolder = "Assets/Art/Materials/Generated";
+        private const string AudioFolder = "Assets/Art/Audio/Generated";
+        private const string EffectsFolder = "Assets/Prefabs/Effects";
+        private const string ObstaclesFolder = "Assets/Prefabs/Obstacles";
+        private const string EnvironmentFolder = "Assets/Prefabs/Environment";
+        private const string ScenesFolder = "Assets/Scenes";
+
+        private const string TestObstaclePath = ObstaclesFolder + "/Test Obstacle.prefab";
+        private const string GatePath = EnvironmentFolder + "/City Gate.prefab";
+        private const string PlayerPrefabPath = "Assets/Prefabs/Player/Player.prefab";
+        private const string BearAnimatorPath = "Assets/Imported/Blink/Art/Animals/Stylized/Bear/Bear_Prefabs/BearAnimator.controller";
+        private const string BearAnimationsFolder = "Assets/Imported/Blink/Art/Animals/Stylized/Bear/Bear_Animations/";
+        private const string MainScenePath = ScenesFolder + "/MainGameScene.unity";
+        private const string SubScenePath = ScenesFolder + "/SampleScene/EntitiesSubScene.unity";
+        private const string MenuScenePath = ScenesFolder + "/MainMenu.unity";
+        private const string VictoryScenePath = ScenesFolder + "/VictoryScene.unity";
+        private const string GameOverScenePath = ScenesFolder + "/GameOverScene.unity";
+
+        private static readonly StringBuilder Log = new();
+
+        [MenuItem("Tools/2 Kings/Build Generated Content")]
+        public static void BuildAllFromMenu() => Debug.Log(BuildAll());
+
+        public static string BuildAll()
+        {
+            Log.Clear();
+            AssetDatabase.Refresh();
+
+            BuildEffects();
+            BuildBarriers();
+            BuildCityGate();
+            BuildBearAnimator();
+            SetUpPlayerPrefab();
+            BuildMenuScene();
+            BuildVictoryScene();
+            SetUpBuildSettings();
+
+            AssetDatabase.SaveAssets();
+            return Log.ToString();
+        }
+
+        #region Materials
+
+        private static Material GetMaterial(string name, Color color, float smoothness = 0.1f)
+        {
+            EnsureFolder(MaterialsFolder);
+            var path = $"{MaterialsFolder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Smoothness", smoothness);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material GetParticleMaterial(string name, bool isSoft)
+        {
+            EnsureFolder(MaterialsFolder);
+            var path = $"{MaterialsFolder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.SetColor("_BaseColor", Color.white);
+            if (isSoft)
+            {
+                //Alpha blended billboard with Unity's built-in soft particle texture.
+                material.SetTexture("_BaseMap", AssetDatabase.GetBuiltinExtraResource<Texture2D>("Default-Particle.psd"));
+                material.SetFloat("_Surface", 1f);
+                material.SetFloat("_Blend", 0f);
+                material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                material.SetFloat("_ZWrite", 0f);
+                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                material.SetOverrideTag("RenderType", "Transparent");
+                material.renderQueue = (int)RenderQueue.Transparent;
+            }
+
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        #endregion
+
+        #region Effects
+
+        private struct EffectSpec
+        {
+            public Color DustColor;
+            public int DustCount;
+            public float DustSize;
+            public float DustSpeed;
+            public float DustLifetime;
+            public Color ChunkColorA;
+            public Color ChunkColorB;
+            public int ChunkCount;
+            public Vector3 ChunkSize;
+            public float ChunkSpeed;
+            public float Radius;
+        }
+
+        private static readonly Color WoodLight = new(0.62f, 0.44f, 0.25f);
+        private static readonly Color WoodDark = new(0.36f, 0.24f, 0.13f);
+        private static readonly Color CobbleLight = new(0.58f, 0.55f, 0.5f);
+        private static readonly Color CobbleDark = new(0.38f, 0.36f, 0.33f);
+        private static readonly Color StoneLight = new(0.42f, 0.43f, 0.46f);
+        private static readonly Color StoneDark = new(0.23f, 0.24f, 0.27f);
+        private static readonly Color Dirt = new(0.45f, 0.36f, 0.25f);
+        private static readonly Color Sand = new(0.8f, 0.72f, 0.55f);
+
+        private static Dictionary<GameEffectType, EffectSpec> GetEffectSpecs()
+        {
+            return new Dictionary<GameEffectType, EffectSpec>
+            {
+                [GameEffectType.WoodHit] = new()
+                {
+                    DustColor = new Color(0.75f, 0.62f, 0.45f, 0.5f), DustCount = 6, DustSize = 0.7f, DustSpeed = 1.2f, DustLifetime = 0.6f,
+                    ChunkColorA = WoodLight, ChunkColorB = WoodDark, ChunkCount = 8, ChunkSize = new Vector3(0.06f, 0.06f, 0.35f), ChunkSpeed = 5f, Radius = 0.4f
+                },
+                [GameEffectType.WoodBreak] = new()
+                {
+                    DustColor = new Color(0.75f, 0.62f, 0.45f, 0.6f), DustCount = 16, DustSize = 1.6f, DustSpeed = 2.5f, DustLifetime = 1.1f,
+                    ChunkColorA = WoodLight, ChunkColorB = WoodDark, ChunkCount = 36, ChunkSize = new Vector3(0.1f, 0.1f, 0.7f), ChunkSpeed = 8f, Radius = 1.5f
+                },
+                [GameEffectType.CobblestoneHit] = new()
+                {
+                    DustColor = new Color(0.7f, 0.68f, 0.64f, 0.5f), DustCount = 8, DustSize = 0.8f, DustSpeed = 1.2f, DustLifetime = 0.7f,
+                    ChunkColorA = CobbleLight, ChunkColorB = CobbleDark, ChunkCount = 6, ChunkSize = Vector3.one * 0.14f, ChunkSpeed = 4.5f, Radius = 0.4f
+                },
+                [GameEffectType.CobblestoneBreak] = new()
+                {
+                    DustColor = new Color(0.7f, 0.68f, 0.64f, 0.65f), DustCount = 20, DustSize = 2f, DustSpeed = 2.5f, DustLifetime = 1.4f,
+                    ChunkColorA = CobbleLight, ChunkColorB = CobbleDark, ChunkCount = 32, ChunkSize = Vector3.one * 0.3f, ChunkSpeed = 7f, Radius = 1.5f
+                },
+                [GameEffectType.StoneHit] = new()
+                {
+                    DustColor = new Color(0.55f, 0.56f, 0.6f, 0.5f), DustCount = 8, DustSize = 0.8f, DustSpeed = 1f, DustLifetime = 0.8f,
+                    ChunkColorA = StoneLight, ChunkColorB = StoneDark, ChunkCount = 5, ChunkSize = Vector3.one * 0.12f, ChunkSpeed = 6f, Radius = 0.3f
+                },
+                [GameEffectType.StoneBreak] = new()
+                {
+                    DustColor = new Color(0.55f, 0.56f, 0.6f, 0.7f), DustCount = 28, DustSize = 2.6f, DustSpeed = 3f, DustLifetime = 1.8f,
+                    ChunkColorA = StoneLight, ChunkColorB = StoneDark, ChunkCount = 38, ChunkSize = Vector3.one * 0.45f, ChunkSpeed = 7.5f, Radius = 1.6f
+                },
+                [GameEffectType.SlamImpact] = new()
+                {
+                    DustColor = new Color(0.7f, 0.6f, 0.45f, 0.6f), DustCount = 30, DustSize = 2.2f, DustSpeed = 6f, DustLifetime = 0.9f,
+                    ChunkColorA = Dirt, ChunkColorB = new Color(0.3f, 0.42f, 0.2f), ChunkCount = 20, ChunkSize = Vector3.one * 0.18f, ChunkSpeed = 7f, Radius = 1.2f
+                },
+                [GameEffectType.Devour] = new()
+                {
+                    DustColor = new Color(1f, 0.95f, 0.75f, 0.7f), DustCount = 8, DustSize = 0.6f, DustSpeed = 2f, DustLifetime = 0.4f, Radius = 0.3f
+                },
+                [GameEffectType.Swallow] = new()
+                {
+                    DustColor = new Color(0.9f, 0.9f, 0.9f, 0.5f), DustCount = 5, DustSize = 0.5f, DustSpeed = 1f, DustLifetime = 0.5f, Radius = 0.2f
+                },
+                [GameEffectType.Spit] = new()
+                {
+                    DustColor = new Color(1f, 1f, 1f, 0.6f), DustCount = 10, DustSize = 0.7f, DustSpeed = 3f, DustLifetime = 0.4f, Radius = 0.3f
+                },
+                [GameEffectType.ProjectileImpact] = new()
+                {
+                    DustColor = new Color(0.85f, 0.78f, 0.65f, 0.6f), DustCount = 12, DustSize = 1.2f, DustSpeed = 3f, DustLifetime = 0.7f,
+                    ChunkColorA = Dirt, ChunkColorB = Dirt * 0.7f, ChunkCount = 8, ChunkSize = Vector3.one * 0.12f, ChunkSpeed = 5f, Radius = 0.5f
+                },
+                [GameEffectType.GateAppear] = new()
+                {
+                    DustColor = new Color(0.85f, 0.78f, 0.62f, 0.7f), DustCount = 70, DustSize = 5f, DustSpeed = 5f, DustLifetime = 2.6f,
+                    ChunkColorA = Sand, ChunkColorB = Sand * 0.7f, ChunkCount = 40, ChunkSize = Vector3.one * 0.4f, ChunkSpeed = 10f, Radius = 7f
+                }
+            };
+        }
+
+        private static string GetEffectPath(GameEffectType type) => $"{EffectsFolder}/{type} Effect.prefab";
+
+        private static string GetClipName(GameEffectType type)
+        {
+            return type switch
+            {
+                GameEffectType.WoodHit => "wood_hit",
+                GameEffectType.WoodBreak => "wood_break",
+                GameEffectType.CobblestoneHit => "cobblestone_hit",
+                GameEffectType.CobblestoneBreak => "cobblestone_break",
+                GameEffectType.StoneHit => "stone_hit",
+                GameEffectType.StoneBreak => "stone_break",
+                GameEffectType.SlamImpact => "slam_impact",
+                GameEffectType.Devour => "devour",
+                GameEffectType.Swallow => "swallow",
+                GameEffectType.Spit => "spit",
+                GameEffectType.ProjectileImpact => "projectile_impact",
+                GameEffectType.GateAppear => "gate_appear",
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
+        private static void BuildEffects()
+        {
+            EnsureFolder(EffectsFolder);
+            var dustMaterial = GetParticleMaterial("Particle Dust", true);
+            var chunkMaterial = GetParticleMaterial("Particle Chunk", false);
+
+            foreach (var (type, spec) in GetEffectSpecs())
+            {
+                var root = new GameObject($"{type} Effect");
+                BuildDust(root, spec, dustMaterial);
+                if (spec.ChunkCount > 0)
+                {
+                    var chunks = new GameObject("Chunks");
+                    chunks.transform.SetParent(root.transform, false);
+                    BuildChunks(chunks, spec, chunkMaterial);
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(root, GetEffectPath(type));
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+
+            Log.AppendLine($"Effects: built {GetEffectSpecs().Count} particle prefabs in {EffectsFolder}");
+        }
+
+        private static void BuildDust(GameObject target, EffectSpec spec, Material material)
+        {
+            var particles = target.AddComponent<ParticleSystem>();
+            var main = particles.main;
+            main.duration = 1f;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(spec.DustLifetime * 0.6f, spec.DustLifetime);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(spec.DustSpeed * 0.3f, spec.DustSpeed);
+            main.startSize = new ParticleSystem.MinMaxCurve(spec.DustSize * 0.6f, spec.DustSize);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = spec.DustColor;
+            main.gravityModifier = -0.03f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = Mathf.Max(16, spec.DustCount * 4);
+
+            var emission = particles.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)spec.DustCount) });
+
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = Mathf.Max(0.05f, spec.Radius);
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var fade = new Gradient();
+            fade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            var colorOverLifetime = particles.colorOverLifetime;
+            colorOverLifetime.enabled = true;
+            colorOverLifetime.color = fade;
+
+            var sizeOverLifetime = particles.sizeOverLifetime;
+            sizeOverLifetime.enabled = true;
+            sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.5f, 1f, 1.7f));
+
+            target.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+        }
+
+        private static void BuildChunks(GameObject target, EffectSpec spec, Material material)
+        {
+            var particles = target.AddComponent<ParticleSystem>();
+            var main = particles.main;
+            main.duration = 1f;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(spec.ChunkSpeed * 0.4f, spec.ChunkSpeed);
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(spec.ChunkSize.x * 0.5f, spec.ChunkSize.x);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(spec.ChunkSize.y * 0.5f, spec.ChunkSize.y);
+            main.startSizeZ = new ParticleSystem.MinMaxCurve(spec.ChunkSize.z * 0.5f, spec.ChunkSize.z);
+            main.startRotation3D = true;
+            main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(spec.ChunkColorA, spec.ChunkColorB);
+            main.gravityModifier = 1.6f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = Mathf.Max(16, spec.ChunkCount * 4);
+
+            var emission = particles.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)spec.ChunkCount) });
+
+            var shape = particles.shape;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = Mathf.Max(0.05f, spec.Radius * 0.6f);
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var rotation = particles.rotationOverLifetime;
+            rotation.enabled = true;
+            rotation.separateAxes = true;
+            rotation.x = new ParticleSystem.MinMaxCurve(-6f, 6f);
+            rotation.y = new ParticleSystem.MinMaxCurve(-6f, 6f);
+            rotation.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+
+            var shrink = particles.sizeOverLifetime;
+            shrink.enabled = true;
+            shrink.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 1f), new Keyframe(0.8f, 1f), new Keyframe(1f, 0f)));
+
+            var chunkRenderer = target.GetComponent<ParticleSystemRenderer>();
+            chunkRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+            chunkRenderer.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            chunkRenderer.sharedMaterial = material;
+        }
+
+        #endregion
+
+        #region Barriers
+
+        private static string GetBarrierPath(BarrierMaterial material) => $"{ObstaclesFolder}/Barrier {material}.prefab";
+
+        private static void BuildBarriers()
+        {
+            BuildBarrier(BarrierMaterial.Wood, 1, BuildWoodPalisade);
+            BuildBarrier(BarrierMaterial.Cobblestone, 3, BuildCobblestoneWall);
+            BuildBarrier(BarrierMaterial.Stone, 7, BuildStoneBlock);
+        }
+
+        /// <summary>
+        /// Each barrier starts as a copy of the test obstacle, which already has the physics shape
+        /// and NavMesh setup, then gets its own look, hit count and material.
+        /// </summary>
+        private static void BuildBarrier(BarrierMaterial material, int hits, Action<Transform, Bounds> buildVisual)
+        {
+            var path = GetBarrierPath(material);
+            if (!File.Exists(path)) AssetDatabase.CopyAsset(TestObstaclePath, path);
+
+            var root = PrefabUtility.LoadPrefabContents(path);
+            for (var i = root.transform.childCount - 1; i >= 0; i--)
+                UnityEngine.Object.DestroyImmediate(root.transform.GetChild(i).gameObject);
+
+            buildVisual(root.transform, GetBarrierBounds(root));
+            root.GetComponent<HitsToKillAuthoring>().hitsToDestroy = hits;
+
+            var obstacle = new SerializedObject(root.GetComponent<ObstacleAuthoring>());
+            obstacle.FindProperty("material").enumValueIndex = (int)material;
+            obstacle.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+            Log.AppendLine($"Barrier: {path} ({hits} hits)");
+        }
+
+        private static Bounds GetBarrierBounds(GameObject barrier)
+        {
+            var shape = barrier.GetComponent<PhysicsShapeAuthoring>();
+            if (shape != null && shape.ShapeType == ShapeType.Box)
+            {
+                var box = shape.GetBoxProperties();
+                return new Bounds(box.Center, box.Size);
+            }
+
+            return new Bounds(Vector3.zero, new Vector3(6f, 3f, 1f));
+        }
+
+        private static void BuildWoodPalisade(Transform parent, Bounds bounds)
+        {
+            var random = new Random(11);
+            var materials = new[] { GetMaterial("Barrier Wood Light", WoodLight), GetMaterial("Barrier Wood Dark", WoodDark) };
+            var postCount = Mathf.Max(3, Mathf.RoundToInt(bounds.size.x / 0.5f));
+            var postWidth = bounds.size.x / postCount;
+
+            for (var i = 0; i < postCount; i++)
+            {
+                var height = bounds.size.y * Range(random, 0.9f, 1.08f);
+                var x = bounds.min.x + postWidth * (i + 0.5f);
+                AddPrimitive(PrimitiveType.Cylinder, parent, "Post",
+                    new Vector3(x, bounds.min.y + height * 0.5f, bounds.center.z),
+                    new Vector3(postWidth * 0.95f, height * 0.5f, postWidth * 0.95f),
+                    new Vector3(Range(random, -3f, 3f), 0f, Range(random, -3f, 3f)),
+                    materials[i % materials.Length]);
+            }
+
+            foreach (var heightFraction in new[] { 0.3f, 0.72f })
+            {
+                AddPrimitive(PrimitiveType.Cube, parent, "Cross Beam",
+                    new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * heightFraction, bounds.center.z + postWidth * 0.5f),
+                    new Vector3(bounds.size.x * 1.02f, 0.22f, 0.18f), Vector3.zero, materials[1]);
+            }
+        }
+
+        private static void BuildCobblestoneWall(Transform parent, Bounds bounds)
+        {
+            var random = new Random(23);
+            var materials = new[]
+            {
+                GetMaterial("Barrier Cobble Light", CobbleLight), GetMaterial("Barrier Cobble Mid", Color.Lerp(CobbleLight, CobbleDark, 0.5f)),
+                GetMaterial("Barrier Cobble Dark", CobbleDark)
+            };
+            var rows = Mathf.Max(2, Mathf.RoundToInt(bounds.size.y / 0.6f));
+            var columns = Mathf.Max(3, Mathf.RoundToInt(bounds.size.x / 0.85f));
+            var stoneHeight = bounds.size.y / rows;
+            var stoneWidth = bounds.size.x / columns;
+
+            for (var row = 0; row < rows; row++)
+            {
+                //Every other row is offset by half a stone, like real masonry.
+                var isOffsetRow = row % 2 == 1;
+                var stonesInRow = isOffsetRow ? columns + 1 : columns;
+
+                for (var column = 0; column < stonesInRow; column++)
+                {
+                    var width = stoneWidth;
+                    var x = bounds.min.x + stoneWidth * (column + 0.5f);
+                    if (isOffsetRow)
+                    {
+                        var isEndStone = column == 0 || column == stonesInRow - 1;
+                        width = isEndStone ? stoneWidth * 0.5f : stoneWidth;
+                        x = column == 0
+                            ? bounds.min.x + stoneWidth * 0.25f
+                            : column == stonesInRow - 1
+                                ? bounds.max.x - stoneWidth * 0.25f
+                                : bounds.min.x + stoneWidth * column;
+                    }
+
+                    AddPrimitive(PrimitiveType.Cube, parent, "Stone",
+                        new Vector3(x, bounds.min.y + stoneHeight * (row + 0.5f), bounds.center.z + Range(random, -0.04f, 0.04f)),
+                        new Vector3(width * 0.94f, stoneHeight * 0.92f, bounds.size.z * Range(random, 0.85f, 1.05f)),
+                        new Vector3(Range(random, -2f, 2f), Range(random, -3f, 3f), Range(random, -2f, 2f)),
+                        materials[random.Next(materials.Length)]);
+                }
+            }
+        }
+
+        private static void BuildStoneBlock(Transform parent, Bounds bounds)
+        {
+            var body = GetMaterial("Barrier Stone Dark", StoneDark, 0.25f);
+            var trim = GetMaterial("Barrier Stone Light", StoneLight, 0.25f);
+            var depth = bounds.size.z * 1.6f;
+
+            AddPrimitive(PrimitiveType.Cube, parent, "Monolith",
+                new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.42f, bounds.center.z),
+                new Vector3(bounds.size.x, bounds.size.y * 0.84f, depth), Vector3.zero, body);
+            AddPrimitive(PrimitiveType.Cube, parent, "Cap",
+                new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.92f, bounds.center.z),
+                new Vector3(bounds.size.x * 1.05f, bounds.size.y * 0.16f, depth * 1.15f), Vector3.zero, trim);
+            AddPrimitive(PrimitiveType.Cube, parent, "Base",
+                new Vector3(bounds.center.x, bounds.min.y + bounds.size.y * 0.06f, bounds.center.z),
+                new Vector3(bounds.size.x * 1.05f, bounds.size.y * 0.12f, depth * 1.2f), Vector3.zero, trim);
+
+            foreach (var side in new[] { -1f, 1f })
+            {
+                AddPrimitive(PrimitiveType.Cube, parent, "Buttress",
+                    new Vector3(bounds.center.x + side * bounds.size.x * 0.5f, bounds.min.y + bounds.size.y * 0.5f, bounds.center.z),
+                    new Vector3(bounds.size.x * 0.12f, bounds.size.y, depth * 1.3f), Vector3.zero, trim);
+            }
+        }
+
+        #endregion
+
+        #region City gate
+
+        private static void BuildCityGate()
+        {
+            EnsureFolder(EnvironmentFolder);
+            var stone = GetMaterial("Gate Stone", Sand, 0.15f);
+            var stoneDark = GetMaterial("Gate Stone Dark", Sand * 0.75f, 0.15f);
+            var wood = GetMaterial("Gate Wood", WoodDark, 0.2f);
+            var banner = GetMaterial("Gate Banner", new Color(0.65f, 0.12f, 0.1f), 0.05f);
+
+            var root = new GameObject("City Gate");
+            var parent = root.transform;
+
+            //The gate faces +Z, toward Elisha as he arrives. Everything is sunk a little to hide slopes.
+            foreach (var side in new[] { -1f, 1f })
+            {
+                AddPrimitive(PrimitiveType.Cube, parent, "Tower", new Vector3(side * 6f, 4.5f, 0f), new Vector3(4f, 13f, 4f), Vector3.zero, stone);
+                AddPrimitive(PrimitiveType.Cube, parent, "Tower Top", new Vector3(side * 6f, 11.25f, 0f), new Vector3(4.6f, 0.6f, 4.6f), Vector3.zero, stoneDark);
+                AddPrimitive(PrimitiveType.Cube, parent, "Wall", new Vector3(side * 14f, 2.5f, 0f), new Vector3(12f, 9f, 2f), Vector3.zero, stone);
+                AddPrimitive(PrimitiveType.Cube, parent, "Wall Top", new Vector3(side * 14f, 7.2f, 0f), new Vector3(12f, 0.5f, 2.5f), Vector3.zero, stoneDark);
+
+                foreach (var corner in new[] { new Vector2(-1.6f, -1.6f), new Vector2(1.6f, -1.6f), new Vector2(-1.6f, 1.6f), new Vector2(1.6f, 1.6f) })
+                {
+                    AddPrimitive(PrimitiveType.Cube, parent, "Battlement",
+                        new Vector3(side * 6f + corner.x, 12.1f, corner.y), new Vector3(1.1f, 1.2f, 1.1f), Vector3.zero, stone);
+                }
+
+                //Doors stand open, swung away from Elisha.
+                var hinge = new Vector3(side * 4f, 3.5f, 0f);
+                var doorRotation = Quaternion.Euler(0f, -side * 75f, 0f);
+                var doorCenter = hinge + doorRotation * new Vector3(-side * 1.8f, 0f, 0f);
+                AddPrimitive(PrimitiveType.Cube, parent, "Door", doorCenter, new Vector3(3.6f, 7.5f, 0.3f), doorRotation.eulerAngles, wood);
+            }
+
+            AddPrimitive(PrimitiveType.Cube, parent, "Lintel", new Vector3(0f, 8.75f, 0f), new Vector3(8f, 3f, 3f), Vector3.zero, stone);
+            AddPrimitive(PrimitiveType.Cube, parent, "Lintel Trim", new Vector3(0f, 10.4f, 0f), new Vector3(8.4f, 0.4f, 3.4f), Vector3.zero, stoneDark);
+            AddPrimitive(PrimitiveType.Cube, parent, "Banner", new Vector3(0f, 8.4f, 1.56f), new Vector3(2.6f, 3f, 0.08f), Vector3.zero, banner);
+            AddPrimitive(PrimitiveType.Cube, parent, "Threshold", new Vector3(0f, 0f, 0f), new Vector3(8f, 0.3f, 5f), Vector3.zero, stoneDark);
+
+            PrefabUtility.SaveAsPrefabAsset(root, GatePath);
+            UnityEngine.Object.DestroyImmediate(root);
+            Log.AppendLine($"Gate: {GatePath}");
+        }
+
+        #endregion
+
+        #region Bear animator
+
+        /// <summary>
+        /// Adds the Slam, Devour and Spit states to the bear's animator, wired like the existing attack.
+        /// </summary>
+        private static void BuildBearAnimator()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(BearAnimatorPath);
+            var stateMachine = controller.layers[0].stateMachine;
+            var attack = stateMachine.states.First(s => s.state.name == "Attack1").state;
+            var attackTrigger = stateMachine.anyStateTransitions.First(t => t.destinationState == attack);
+
+            var added = 0;
+            added += AddActionState(controller, stateMachine, attack, attackTrigger, "Slam", "Bear_Attack5", 1.5f);
+            added += AddActionState(controller, stateMachine, attack, attackTrigger, "Devour", "Bear_Attack3", 1.2f);
+            added += AddActionState(controller, stateMachine, attack, attackTrigger, "Spit", "Bear_Buff", 1.6f);
+
+            EditorUtility.SetDirty(controller);
+            Log.AppendLine($"Bear animator: added {added} states");
+        }
+
+        private static int AddActionState(UnityEditor.Animations.AnimatorController controller, AnimatorStateMachine stateMachine,
+            AnimatorState template, AnimatorStateTransition templateTrigger, string name, string clipName, float speed)
+        {
+            if (stateMachine.states.Any(s => s.state.name == name)) return 0;
+
+            var clip = AssetDatabase.LoadAllAssetsAtPath($"{BearAnimationsFolder}{clipName}.fbx")
+                .OfType<AnimationClip>().First(c => c.name == clipName);
+
+            if (controller.parameters.All(p => p.name != name))
+                controller.AddParameter(name, AnimatorControllerParameterType.Trigger);
+
+            var state = stateMachine.AddState(name);
+            state.motion = clip;
+            state.speed = speed;
+
+            foreach (var exit in template.transitions)
+            {
+                var transition = state.AddTransition(exit.destinationState);
+                transition.hasExitTime = exit.hasExitTime;
+                transition.exitTime = exit.exitTime;
+                transition.hasFixedDuration = exit.hasFixedDuration;
+                transition.duration = exit.duration;
+                foreach (var condition in exit.conditions)
+                    transition.AddCondition(condition.mode, condition.threshold, condition.parameter);
+            }
+
+            var trigger = stateMachine.AddAnyStateTransition(state);
+            trigger.hasExitTime = false;
+            trigger.hasFixedDuration = templateTrigger.hasFixedDuration;
+            trigger.duration = templateTrigger.duration;
+            trigger.canTransitionToSelf = templateTrigger.canTransitionToSelf;
+            trigger.AddCondition(AnimatorConditionMode.If, 0f, name);
+            return 1;
+        }
+
+        #endregion
+
+        #region Player prefab
+
+        private static void SetUpPlayerPrefab()
+        {
+            var root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
+            var playerUI = root.GetComponentInChildren<UpdatePlayerUI>(true);
+            var canvas = playerUI.transform;
+
+            var score = FindOrCreateText(canvas, "Score Text", "0", 54f, TextAlignmentOptions.TopRight);
+            SetAnchors(score.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -30f), new Vector2(500f, 80f));
+
+            var devour = FindOrCreateText(canvas, "Devour Text", string.Empty, 36f, TextAlignmentOptions.Bottom);
+            SetAnchors(devour.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(1000f, 80f));
+
+            var serialized = new SerializedObject(playerUI);
+            serialized.FindProperty("scoreText").objectReferenceValue = score;
+            serialized.FindProperty("devourText").objectReferenceValue = devour;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var hasDevourAction = root.GetComponent<PlayerInput>().actions.FindAction("Devour") != null;
+            PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
+            PrefabUtility.UnloadPrefabContents(root);
+            Log.AppendLine($"Player prefab: score and devour text added. Devour input action found: {hasDevourAction}");
+        }
+
+        #endregion
+
+        #region Scene wiring
+
+        /// <summary>
+        /// Adds the effects player and graphics options to the open game scene.
+        /// </summary>
+        public static string SetUpMainScene()
+        {
+            Log.Clear();
+            var scene = GetOpenScene(MainScenePath);
+
+            var effectsObject = FindOrCreateRoot(scene, "Game Effects");
+            var effects = GetOrAdd<GameEffects>(effectsObject);
+            var serialized = new SerializedObject(effects);
+            var list = serialized.FindProperty("effects");
+            var types = (GameEffectType[])Enum.GetValues(typeof(GameEffectType));
+            list.arraySize = types.Length;
+
+            for (var i = 0; i < types.Length; i++)
+            {
+                var entry = list.GetArrayElementAtIndex(i);
+                entry.FindPropertyRelative("type").enumValueIndex = (int)types[i];
+                entry.FindPropertyRelative("particles").objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<ParticleSystem>(GetEffectPath(types[i]));
+                entry.FindPropertyRelative("volume").floatValue = 0.9f;
+
+                var clips = entry.FindPropertyRelative("clips");
+                clips.arraySize = 1;
+                clips.GetArrayElementAtIndex(0).objectReferenceValue =
+                    AssetDatabase.LoadAssetAtPath<AudioClip>($"{AudioFolder}/{GetClipName(types[i])}.wav");
+            }
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var graphicsObject = FindOrCreateRoot(scene, "Graphics Settings");
+            var graphics = new SerializedObject(GetOrAdd<GraphicsSettingsApplier>(graphicsObject));
+            var lights = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Light>(true))
+                .Where(l => l.type == LightType.Directional).ToArray();
+            var lightList = graphics.FindProperty("shadowLights");
+            lightList.arraySize = lights.Length;
+            for (var i = 0; i < lights.Length; i++)
+                lightList.GetArrayElementAtIndex(i).objectReferenceValue = lights[i];
+            graphics.FindProperty("postProcessingVolume").objectReferenceValue = scene.GetRootGameObjects()
+                .SelectMany(r => r.GetComponentsInChildren<Volume>(true)).FirstOrDefault();
+            graphics.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Log.AppendLine($"Main scene: Game Effects ({types.Length} effects) and Graphics Settings ({lights.Length} lights) set up");
+            return Log.ToString();
+        }
+
+        /// <summary>
+        /// Points the subscene at the gate prefab and lines Elisha's trail with barriers.
+        /// </summary>
+        public static string SetUpSubScene()
+        {
+            Log.Clear();
+            var scene = GetOpenScene(SubScenePath);
+            var roots = scene.GetRootGameObjects();
+
+            var prefabStorage = roots.SelectMany(r => r.GetComponentsInChildren<PrefabAuthoring>(true)).First();
+            prefabStorage.cityGatePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(GatePath);
+            EditorUtility.SetDirty(prefabStorage);
+
+            //Old test obstacles and barriers from an earlier run are replaced.
+            foreach (var old in roots.Where(r => r.GetComponent<ObstacleAuthoring>() != null).ToList())
+                UnityEngine.Object.DestroyImmediate(old);
+
+            var trail = GetTrail(scene.GetRootGameObjects());
+            var placements = new (int Segment, BarrierMaterial Material)[]
+            {
+                (0, BarrierMaterial.Wood), (5, BarrierMaterial.Wood), (10, BarrierMaterial.Cobblestone),
+                (15, BarrierMaterial.Wood), (20, BarrierMaterial.Stone), (27, BarrierMaterial.Cobblestone),
+                (32, BarrierMaterial.Wood), (37, BarrierMaterial.Cobblestone), (42, BarrierMaterial.Wood),
+                (46, BarrierMaterial.Stone)
+            };
+
+            var placed = 0;
+            foreach (var (segment, material) in placements)
+            {
+                if (segment + 1 >= trail.Count) continue;
+
+                var from = trail[segment].position;
+                var to = trail[segment + 1].position;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GetBarrierPath(material));
+                var bounds = GetBarrierBounds(prefab);
+                var position = Vector3.Lerp(from, to, 0.5f);
+                position.y = GetGroundHeight(position) - bounds.min.y;
+
+                var along = to - from;
+                along.y = 0f;
+
+                var barrier = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                barrier.name = $"Barrier {material} ({segment})";
+                barrier.transform.SetPositionAndRotation(position, Quaternion.LookRotation(along.normalized, Vector3.up));
+                placed++;
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Log.AppendLine($"Subscene: gate prefab assigned, {placed} barriers placed along a {trail.Count}-point trail");
+            return Log.ToString();
+        }
+
+        private static List<Transform> GetTrail(GameObject[] roots)
+        {
+            var elisha = roots.SelectMany(r => r.GetComponentsInChildren<Authoring.Elisha.FollowTrailAuthoring>(true)).First();
+            var current = new SerializedObject(elisha).FindProperty("firstPoint").objectReferenceValue as GameObject;
+            var trail = new List<Transform>();
+
+            while (current != null && !trail.Contains(current.transform))
+            {
+                trail.Add(current.transform);
+                var point = current.GetComponent<WalkingPointAuthoring>();
+                current = point ? point.NextPoint : null;
+            }
+
+            return trail;
+        }
+
+        private static float GetGroundHeight(Vector3 position)
+        {
+            foreach (var terrain in Terrain.activeTerrains)
+            {
+                var origin = terrain.transform.position;
+                var size = terrain.terrainData.size;
+                if (position.x < origin.x || position.x > origin.x + size.x) continue;
+                if (position.z < origin.z || position.z > origin.z + size.z) continue;
+                return terrain.SampleHeight(position) + origin.y;
+            }
+
+            return position.y;
+        }
+
+        private static void SetUpBuildSettings()
+        {
+            EditorBuildSettings.scenes = new[] { MenuScenePath, MainScenePath, GameOverScenePath, VictoryScenePath }
+                .Select(path => new EditorBuildSettingsScene(path, true)).ToArray();
+            Log.AppendLine("Build settings: MainMenu, MainGameScene, GameOverScene, VictoryScene");
+        }
+
+        #endregion
+
+        #region Menu and victory scenes
+
+        //Fully opaque: in linear color space even a few percent of the splash art shows through.
+        private static readonly Color PanelColor = new(0.08f, 0.06f, 0.04f, 1f);
+        private static readonly Color ButtonColor = new(0.3f, 0.2f, 0.1f, 1f);
+        private static readonly Color Gold = new(0.95f, 0.78f, 0.3f);
+        private static Scene _previousActiveScene;
+
+        private static void BuildMenuScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            var canvas = CreateSceneBasics(scene, new Color(0.1f, 0.08f, 0.06f));
+
+            var splash = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Splash Screen.png");
+            if (splash != null)
+            {
+                var background = CreateUIObject("Background", canvas).AddComponent<RawImage>();
+                background.texture = splash;
+                Stretch(background.rectTransform);
+                var fitter = background.gameObject.AddComponent<AspectRatioFitter>();
+                fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fitter.aspectRatio = (float)splash.width / splash.height;
+            }
+
+            var title = CreateText(canvas, "Title", "2 Kings 2:23-25", 110f, TextAlignmentOptions.Center);
+            title.color = Gold;
+            SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(1600f, 140f));
+
+            var mainPanel = CreatePanel(canvas, "Main Panel", new Vector2(520f, 380f), new Vector2(0f, -320f));
+            var play = CreateButton(mainPanel, "Play Button", "Play");
+            var options = CreateButton(mainPanel, "Options Button", "Options");
+            var quit = CreateButton(mainPanel, "Quit Button", "Quit");
+
+            var optionsPanel = CreatePanel(canvas, "Options Panel", new Vector2(900f, 720f), new Vector2(0f, -150f));
+            var heading = CreateText(optionsPanel, "Heading", "Options", 56f, TextAlignmentOptions.Center);
+            heading.color = Gold;
+            heading.gameObject.AddComponent<LayoutElement>().preferredHeight = 70f;
+            var masterVolume = CreateSliderRow(optionsPanel, "Master volume");
+            var musicVolume = CreateSliderRow(optionsPanel, "Music volume");
+            var shadows = CreateToggleRow(optionsPanel, "Shadows");
+            var postProcessing = CreateToggleRow(optionsPanel, "Post-processing");
+            var ragdolls = CreateToggleRow(optionsPanel, "Ragdolls");
+            var particles = CreateToggleRow(optionsPanel, "Particle effects");
+            var back = CreateButton(optionsPanel, "Back Button", "Back");
+
+            var menu = new SerializedObject(canvas.gameObject.AddComponent<MainMenu>());
+            menu.FindProperty("mainPanel").objectReferenceValue = mainPanel.gameObject;
+            menu.FindProperty("playButton").objectReferenceValue = play;
+            menu.FindProperty("optionsButton").objectReferenceValue = options;
+            menu.FindProperty("quitButton").objectReferenceValue = quit;
+            menu.FindProperty("optionsPanel").objectReferenceValue = optionsPanel.gameObject;
+            menu.FindProperty("masterVolumeSlider").objectReferenceValue = masterVolume;
+            menu.FindProperty("musicVolumeSlider").objectReferenceValue = musicVolume;
+            menu.FindProperty("shadowsToggle").objectReferenceValue = shadows;
+            menu.FindProperty("postProcessingToggle").objectReferenceValue = postProcessing;
+            menu.FindProperty("ragdollsToggle").objectReferenceValue = ragdolls;
+            menu.FindProperty("particlesToggle").objectReferenceValue = particles;
+            menu.FindProperty("backButton").objectReferenceValue = back;
+            menu.ApplyModifiedPropertiesWithoutUndo();
+
+            scene.GetRootGameObjects().Select(r => r.GetComponent<EventSystem>()).First(e => e != null)
+                .firstSelectedGameObject = play.gameObject;
+
+            SaveAndClose(scene, MenuScenePath);
+            Log.AppendLine($"Menu scene: {MenuScenePath}");
+        }
+
+        private static void BuildVictoryScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            var canvas = CreateSceneBasics(scene, new Color(0.16f, 0.2f, 0.3f));
+
+            var title = CreateText(canvas, "Title", "Elisha reached Bethel", 100f, TextAlignmentOptions.Center);
+            title.color = Gold;
+            SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(1700f, 130f));
+
+            var subtitle = CreateText(canvas, "Subtitle", "The bears' work is done.", 44f, TextAlignmentOptions.Center);
+            SetAnchors(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1700f, 70f));
+
+            var tallyPanel = CreatePanel(canvas, "Tally Panel", new Vector2(1100f, 560f), new Vector2(0f, -60f));
+            UnityEngine.Object.DestroyImmediate(tallyPanel.GetComponent<VerticalLayoutGroup>());
+            var tally = CreateText(tallyPanel, "Tally Text", string.Empty, 44f, TextAlignmentOptions.Top);
+            Stretch(tally.rectTransform, 30f);
+
+            var timer = CreateText(canvas, "Timer Text", string.Empty, 40f, TextAlignmentOptions.Center);
+            SetAnchors(timer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(300f, 60f));
+            var prompt = CreateText(canvas, "Prompt Text", "Press any BUTTON to continue", 40f, TextAlignmentOptions.Center);
+            SetAnchors(prompt.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(1200f, 60f));
+
+            var tallyUI = new SerializedObject(canvas.gameObject.AddComponent<ScoreTallyUI>());
+            tallyUI.FindProperty("tallyText").objectReferenceValue = tally;
+            tallyUI.ApplyModifiedPropertiesWithoutUndo();
+
+            var restart = new SerializedObject(canvas.gameObject.AddComponent<RestartGame>());
+            restart.FindProperty("timerText").objectReferenceValue = timer;
+            restart.FindProperty("promptText").objectReferenceValue = prompt;
+            restart.FindProperty("timer").floatValue = 8f;
+            restart.FindProperty("sceneToLoad").stringValue = "MainMenu";
+            restart.ApplyModifiedPropertiesWithoutUndo();
+
+            SaveAndClose(scene, VictoryScenePath);
+            Log.AppendLine($"Victory scene: {VictoryScenePath}");
+        }
+
+        /// <summary>
+        /// Camera, event system and a 1920x1080 reference canvas. Returns the canvas transform.
+        /// </summary>
+        private static Transform CreateSceneBasics(Scene scene, Color backgroundColor)
+        {
+            //New objects land in the active scene, so the new scene is active until SaveAndClose.
+            _previousActiveScene = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(scene);
+
+            var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+            var camera = cameraObject.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = backgroundColor;
+            cameraObject.AddComponent<AudioListener>();
+
+            var eventSystem = new GameObject("EventSystem", typeof(EventSystem));
+            eventSystem.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+
+            var canvasObject = new GameObject("Canvas", typeof(RectTransform));
+            canvasObject.layer = LayerMask.NameToLayer("UI");
+            var canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasObject.AddComponent<GraphicRaycaster>();
+            return canvasObject.transform;
+        }
+
+        private static void SaveAndClose(Scene scene, string path)
+        {
+            EditorSceneManager.SaveScene(scene, path);
+            if (_previousActiveScene.IsValid()) SceneManager.SetActiveScene(_previousActiveScene);
+            EditorSceneManager.CloseScene(scene, true);
+        }
+
+        private static Transform CreatePanel(Transform parent, string name, Vector2 size, Vector2 position)
+        {
+            var panel = CreateUIObject(name, parent);
+            panel.AddComponent<Image>().color = PanelColor;
+            SetAnchors((RectTransform)panel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, size);
+
+            var layout = panel.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(40, 40, 30, 30);
+            layout.spacing = 16f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlHeight = true;
+            layout.childControlWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.childForceExpandWidth = true;
+            return panel.transform;
+        }
+
+        private static Button CreateButton(Transform parent, string name, string label)
+        {
+            var buttonObject = CreateUIObject(name, parent);
+            buttonObject.AddComponent<Image>().color = Color.white;
+            buttonObject.AddComponent<LayoutElement>().preferredHeight = 90f;
+
+            var button = buttonObject.AddComponent<Button>();
+            var colors = button.colors;
+            colors.normalColor = ButtonColor;
+            colors.highlightedColor = ButtonColor * 1.5f;
+            colors.selectedColor = Gold * 0.7f;
+            colors.pressedColor = Gold;
+            button.colors = colors;
+
+            var text = CreateText(buttonObject.transform, "Label", label, 48f, TextAlignmentOptions.Center);
+            Stretch(text.rectTransform);
+            return button;
+        }
+
+        private static Slider CreateSliderRow(Transform parent, string label)
+        {
+            var row = CreateRow(parent, label);
+            var sliderObject = DefaultControls.CreateSlider(GetUIResources());
+            sliderObject.transform.SetParent(row, false);
+            SetLayerRecursively(sliderObject, row.gameObject.layer);
+
+            var element = sliderObject.AddComponent<LayoutElement>();
+            element.preferredWidth = 420f;
+            element.preferredHeight = 40f;
+
+            var slider = sliderObject.GetComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 1f;
+            slider.fillRect.GetComponent<Image>().color = Gold;
+            return slider;
+        }
+
+        private static Toggle CreateToggleRow(Transform parent, string label)
+        {
+            var row = CreateRow(parent, label);
+            var toggleObject = DefaultControls.CreateToggle(GetUIResources());
+            toggleObject.transform.SetParent(row, false);
+            SetLayerRecursively(toggleObject, row.gameObject.layer);
+
+            //The stock toggle comes with a legacy Text label. The row already has a TextMesh Pro one.
+            var legacyLabel = toggleObject.GetComponentInChildren<Text>();
+            if (legacyLabel != null) UnityEngine.Object.DestroyImmediate(legacyLabel.gameObject);
+
+            var element = toggleObject.AddComponent<LayoutElement>();
+            element.preferredWidth = 420f;
+            element.preferredHeight = 44f;
+
+            var toggle = toggleObject.GetComponent<Toggle>();
+            var box = (RectTransform)toggle.targetGraphic.transform;
+            box.sizeDelta = new Vector2(44f, 44f);
+            box.anchoredPosition = new Vector2(22f, -22f);
+            ((RectTransform)toggle.graphic.transform).sizeDelta = new Vector2(44f, 44f);
+            toggle.graphic.color = new Color(0.2f, 0.12f, 0.05f);
+            toggle.isOn = true;
+            return toggle;
+        }
+
+        private static Transform CreateRow(Transform parent, string label)
+        {
+            var row = CreateUIObject($"{label} Row", parent);
+            row.AddComponent<LayoutElement>().preferredHeight = 56f;
+
+            var layout = row.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 20f;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            var text = CreateText(row.transform, "Label", label, 38f, TextAlignmentOptions.MidlineLeft);
+            var element = text.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = 360f;
+            element.preferredHeight = 50f;
+            return row.transform;
+        }
+
+        private static DefaultControls.Resources GetUIResources()
+        {
+            return new DefaultControls.Resources
+            {
+                standard = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd"),
+                background = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Background.psd"),
+                knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd"),
+                checkmark = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Checkmark.psd")
+            };
+        }
+
+        #endregion
+
+        #region Helpers
+
+        private static GameObject AddPrimitive(PrimitiveType type, Transform parent, string name, Vector3 position,
+            Vector3 scale, Vector3 rotation, Material material)
+        {
+            var primitive = GameObject.CreatePrimitive(type);
+            primitive.name = name;
+
+            //Barriers use the physics shape on their root, and the gate has no collision.
+            UnityEngine.Object.DestroyImmediate(primitive.GetComponent<Collider>());
+
+            primitive.transform.SetParent(parent, false);
+            primitive.transform.localPosition = position;
+            primitive.transform.localRotation = Quaternion.Euler(rotation);
+            primitive.transform.localScale = scale;
+            primitive.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return primitive;
+        }
+
+        private static GameObject CreateUIObject(string name, Transform parent)
+        {
+            var uiObject = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
+            uiObject.transform.SetParent(parent, false);
+            return uiObject;
+        }
+
+        private static TextMeshProUGUI CreateText(Transform parent, string name, string text, float size,
+            TextAlignmentOptions alignment)
+        {
+            var label = CreateUIObject(name, parent).AddComponent<TextMeshProUGUI>();
+            label.text = text;
+            label.fontSize = size;
+            label.alignment = alignment;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        private static TextMeshProUGUI FindOrCreateText(Transform parent, string name, string text, float size,
+            TextAlignmentOptions alignment)
+        {
+            var existing = parent.Find(name);
+            return existing != null
+                ? existing.GetComponent<TextMeshProUGUI>()
+                : CreateText(parent, name, text, size, alignment);
+        }
+
+        private static void SetAnchors(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+        }
+
+        private static void Stretch(RectTransform rect, float margin = 0f)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.one * margin;
+            rect.offsetMax = Vector2.one * -margin;
+        }
+
+        private static void SetLayerRecursively(GameObject root, int layer)
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                child.gameObject.layer = layer;
+        }
+
+        private static Scene GetOpenScene(string path)
+        {
+            var scene = SceneManager.GetSceneByPath(path);
+            return scene.IsValid() && scene.isLoaded
+                ? scene
+                : EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+        }
+
+        private static GameObject FindOrCreateRoot(Scene scene, string name)
+        {
+            var existing = scene.GetRootGameObjects().FirstOrDefault(r => r.name == name);
+            if (existing != null) return existing;
+
+            var created = new GameObject(name);
+            SceneManager.MoveGameObjectToScene(created, scene);
+            return created;
+        }
+
+        private static T GetOrAdd<T>(GameObject target) where T : UnityEngine.Component
+        {
+            return target.TryGetComponent<T>(out var existing) ? existing : target.AddComponent<T>();
+        }
+
+        private static float Range(Random random, float min, float max)
+        {
+            return min + (float)random.NextDouble() * (max - min);
+        }
+
+        private static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+
+            var parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
+        }
+
+        #endregion
+    }
+}

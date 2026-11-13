@@ -12,6 +12,6 @@ namespace Component
 
     public enum AnimationStateEnum
     {
-        Idle, Walk, Run, Jump, Prone, Attack, Fear
+        Idle, Walk, Run, Jump, Prone, Attack, Fear, Slam, Devour, Spit
     }
 }

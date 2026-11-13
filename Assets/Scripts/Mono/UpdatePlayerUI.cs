@@ -1,4 +1,5 @@
 using Component;
+using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
@@ -11,19 +12,27 @@ namespace Mono
     {
         [SerializeField] private Camera playerCamera;
         [SerializeField] private Image elishaFace;
-        
+        [SerializeField] private TextMeshProUGUI scoreText;
+        [Tooltip("Shows the countdown while the bear is holding a devoured child.")]
+        [SerializeField] private TextMeshProUGUI devourText;
+
         private RectTransform _playerUICanvasRect;
+        private PlayerReferenceStorage _playerRef;
+        private EntityManager _entityManager;
         private EntityQuery _elishaQuery;
+        private int _shownScore = -1;
+        private int _shownSecondsLeft = -1;
 
         private void Awake()
         {
             _playerUICanvasRect = elishaFace.canvas.GetComponent<RectTransform>();
+            _playerRef = GetComponentInParent<PlayerReferenceStorage>();
         }
 
         private void Start()
         {
-            var entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
-            _elishaQuery = entityManager.CreateEntityQuery(
+            _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
+            _elishaQuery = _entityManager.CreateEntityQuery(
                 new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<LocalTransform, ElishaFaith>());
         }
@@ -31,6 +40,34 @@ namespace Mono
         private void Update()
         {
             MoveElishaFaceOverElisha();
+            UpdateScoreAndDevour();
+        }
+
+        private void UpdateScoreAndDevour()
+        {
+            if (!_playerRef || !_entityManager.Exists(_playerRef.Character)) return;
+            var bear = _playerRef.Character;
+
+            if (scoreText && _entityManager.HasComponent<PlayerScore>(bear))
+            {
+                var score = _entityManager.GetComponentData<PlayerScore>(bear).Score;
+                if (score != _shownScore)
+                {
+                    _shownScore = score;
+                    scoreText.text = $"Score  {score:N0}";
+                }
+            }
+
+            if (devourText && _entityManager.HasComponent<BearDevour>(bear))
+            {
+                var devour = _entityManager.GetComponentData<BearDevour>(bear);
+                var timeLeft = devour.ExpireTime - World.DefaultGameObjectInjectionWorld.Time.ElapsedTime;
+                var secondsLeft = devour.HasChild ? Mathf.CeilToInt((float)timeLeft) : 0;
+                if (secondsLeft == _shownSecondsLeft) return;
+
+                _shownSecondsLeft = secondsLeft;
+                devourText.text = secondsLeft > 0 ? $"Child loaded! Devour again to fire  ({secondsLeft})" : string.Empty;
+            }
         }
 
         private void MoveElishaFaceOverElisha()
@@ -41,7 +78,7 @@ namespace Mono
                 elishaFace.gameObject.SetActive(false);
                 return;
             }
-            
+
             var elishaPos = elishaTransform.Position;
             elishaPos.y += 4f;
 

@@ -20,5 +20,6 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         public float CameraZoomInput;
         public FixedInputEvent JumpPressed;
         public FixedInputEvent AttackPressed;
+        public FixedInputEvent DevourPressed;
     }
 }

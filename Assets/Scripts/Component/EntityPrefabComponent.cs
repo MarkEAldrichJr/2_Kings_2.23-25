@@ -17,5 +17,8 @@ namespace Component
         public Entity FastChild;
         public Entity TankyChild;
         public Entity LargeChild;
+        
+        //environment
+        public Entity CityGate;
     }
 }

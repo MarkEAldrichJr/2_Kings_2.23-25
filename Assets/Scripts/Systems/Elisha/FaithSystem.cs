@@ -77,5 +77,9 @@ namespace Systems.Elisha
         }
     }
 
+    /// <summary>The run has ended. Faith ran out, unless GameWonTag is on the same entity.</summary>
     public struct GameOverTag : IComponentData { }
+
+    /// <summary>Added next to GameOverTag when Elisha reached the city gate.</summary>
+    public struct GameWonTag : IComponentData { }
 }

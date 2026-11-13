@@ -50,6 +50,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b275e5f92732148048d7b77e264ac30e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Physics.Custom::Unity.Physics.Authoring.PhysicsShapeAuthoring
+  m_ForceUniqueID: 1235072339
+  m_PrefabInstanceID: 0
   m_ShapeType: 1
   m_PrimitiveCenter:
     x: 0
@@ -88,6 +90,10 @@ MonoBehaviour:
     m_CollisionResponse:
       m_Override: 0
       m_Value: 0
+    m_DetailedStaticMeshCollision:
+      m_Override: 0
+      m_Value:
+        Value: 0
     m_Friction:
       m_Override: 0
       m_Value:
@@ -180,7 +186,7 @@ MonoBehaviour:
         Tag06: 0
         Tag07: 0
     m_SerializedVersion: 1
-  m_SerializedVersion: 1
+  m_SerializedVersion: 3
 --- !u!114 &6689285571920954877
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -268,9 +274,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Authoring.BearAttackAuthoring
   startTime: 0.4
   attackCooldownTime: 1
-  stopDamageTime: 0.6
-  distanceForward: 2
+  distanceForward: 1.5
   radius: 2
+  slamRadius: 4.5
+  slamPlungeSpeed: 22
+  slamPushSpeed: 9
+  devourRange: 3.25
+  devourHalfAngle: 45
+  devourHoldTime: 5
+  devourBiteCooldown: 0.8
+  spitSpeed: 26
+  spitAngle: 6
 --- !u!114 &-6726333977371824455
 MonoBehaviour:
   m_ObjectHideFlags: 0

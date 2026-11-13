@@ -1,22 +1,31 @@
 ﻿using Authoring;
-using Authoring.Child;
 using Component;
 using Component.NPCs;
 using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts;
+using Systems.General;
 using Unity.Burst;
+using Unity.CharacterController;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
 using Unity.Transforms;
 
 namespace Systems.Player
 {
-    [UpdateAfter(typeof(Animations.AnimationStateDiscoverySystem))]
+    /// <summary>
+    /// The swipe. Pressing Attack on the ground arms it; after the wind-up it lands once on every
+    /// child and barrier inside the attack sphere. Attacking in the air is the slam instead.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(BearSlamSystem))]
     public partial struct BearAttackSystem : ISystem
     {
+        private const float PushSpeed = 6f;
+        private const float PushUpSpeed = 4.5f;
+
         private EntityQuery _bearQuery;
         private EntityQuery _childQuery;
-        private ComponentLookup<Knockback> _largeChildLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -27,12 +36,12 @@ namespace Systems.Player
 
             _childQuery = state.GetEntityQuery(
                 new EntityQueryBuilder(Allocator.Temp)
-                    .WithAll<ChildTag, LocalTransform>()
-                    .WithAllRW<HitsToKill>());
+                    .WithAll<ChildTag, LocalTransform, HitsToKill>()
+                    .WithNone<KillTag>());
 
-            state.RequireForUpdate(_childQuery);
             state.RequireForUpdate(_bearQuery);
-            _largeChildLookup = state.GetComponentLookup<Knockback>(true);
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<GameEffectEvent>();
         }
 
         [BurstCompile]
@@ -40,166 +49,73 @@ namespace Systems.Player
         {
             var elapsedTime = SystemAPI.Time.ElapsedTime;
 
-            foreach (var (control, attack) in SystemAPI
-                         .Query<RefRO<ThirdPersonCharacterControl>, RefRW<BearAttack>>())
+            foreach (var (control, body, slam, attack, animationRequest) in SystemAPI
+                         .Query<RefRO<ThirdPersonCharacterControl>, RefRO<KinematicCharacterBody>,
+                             RefRO<BearSlam>, RefRW<BearAttack>, RefRW<BearAnimationRequest>>())
             {
                 if (!control.ValueRO.Attack) continue;
-                if (attack.ValueRO.FrameCooldownFinishes > elapsedTime)
-                    continue;
+                if (!body.ValueRO.IsGrounded || slam.ValueRO.IsSlamming) continue;
+                if (attack.ValueRO.FrameCooldownFinishes > elapsedTime) continue;
 
-                attack.ValueRW.FrameCooldownFinishes =
-                    elapsedTime + attack.ValueRO.CooldownTime;
-
-                attack.ValueRW.FrameToHit =
-                    elapsedTime + attack.ValueRO.AnimationDelay;
-
+                attack.ValueRW.FrameCooldownFinishes = elapsedTime + attack.ValueRO.CooldownTime;
+                attack.ValueRW.FrameToHit = elapsedTime + attack.ValueRO.AnimationDelay;
                 attack.ValueRW.HasHit = false;
+                animationRequest.ValueRW.Set(AnimationStateEnum.Attack);
             }
 
-            var attacks = _bearQuery.ToComponentDataArray<BearAttack>(Allocator.TempJob);
-            if (!AnyAttackLandsThisFrame(attacks, elapsedTime))
+            var collisionWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+            var effects = new NativeList<GameEffectEvent>(Allocator.Temp);
+            var bears = _bearQuery.ToEntityArray(Allocator.Temp);
+
+            for (var i = 0; i < bears.Length; i++)
             {
-                attacks.Dispose();
-                return;
-            }
+                var bear = bears[i];
+                var attack = state.EntityManager.GetComponentData<BearAttack>(bear);
+                if (attack.HasHit || attack.FrameToHit > elapsedTime) continue;
 
-            _largeChildLookup.Update(ref state);
-            var transforms = _bearQuery.ToComponentDataArray<LocalTransform>(Allocator.TempJob);
-            var bearEntities = _bearQuery.ToEntityArray(Allocator.TempJob);
+                attack.HasHit = true;
+                state.EntityManager.SetComponentData(bear, attack);
 
-            //The job writes with AddNoResize, so the lists need room for every bear hitting every child.
-            var maxHits = _childQuery.CalculateEntityCount() * attacks.Length;
-            var killList = new NativeList<Entity>(maxHits, Allocator.TempJob);
-            var knockbackRequests = new NativeList<KnockbackRequestData>(maxHits, Allocator.TempJob);
+                var transform = state.EntityManager.GetComponentData<LocalTransform>(bear);
+                var center = transform.Position + transform.Forward() * attack.DistanceForward;
 
-            new KillEvilChildrenJob
-            {
-                TimeElapsed = elapsedTime,
-                BearAttacks = attacks,
-                Transforms = transforms,
-                BearEntities = bearEntities,
-                KillList = killList.AsParallelWriter(),
-                KnockbackRequests = knockbackRequests.AsParallelWriter(),
-                LargeChildLookup = _largeChildLookup
-            }.ScheduleParallel(_childQuery, state.Dependency).Complete();
-
-            //If two children knock the same bear back in one frame, the last request wins.
-            foreach (var request in knockbackRequests)
-            {
-                state.EntityManager.AddComponentData(request.Target, new KnockbackRequest
+                AttackUtility.HitChildrenInSphere(ref state, _childQuery, new ChildSphereHit
                 {
-                    Direction = request.Direction,
-                    Force = request.Force
+                    Center = center,
+                    Radius = attack.Radius,
+                    Damage = 1,
+                    Attacker = bear,
+                    ScorePerKill = ScoreValues.SwipeKill,
+                    PushOrigin = transform.Position,
+                    PushSpeed = PushSpeed,
+                    PushUpSpeed = PushUpSpeed,
+                    TriggersKnockback = true
                 });
+
+                AttackUtility.HitBarriersInSphere(ref state, collisionWorld, center, attack.Radius, bear,
+                    ref effects);
             }
-            state.EntityManager.AddComponent<KillTag>(killList.AsArray());
 
-            attacks.Dispose();
-            transforms.Dispose();
-            bearEntities.Dispose();
-            killList.Dispose();
-            knockbackRequests.Dispose();
+            if (effects.Length > 0)
+                SystemAPI.GetSingletonBuffer<GameEffectEvent>().AddRange(effects.AsArray());
         }
-
-        private static bool AnyAttackLandsThisFrame(NativeArray<BearAttack> attacks, double elapsedTime)
-        {
-            for (var i = 0; i < attacks.Length; i++)
-            {
-                if (!attacks[i].HasHit && attacks[i].FrameToHit <= elapsedTime)
-                    return true;
-            }
-            return false;
-        }
-    }
-
-    public struct KnockbackRequestData
-    {
-        public Entity Target;
-        public float3 Direction;
-        public float Force;
     }
 
     /// <summary>
-    /// Takes all the children, gets their distance from the BearAttackEntity,
-    /// and adds them to the kill list if they're close enough.
+    /// Attack and Devour presses are latched by the fixed-step input system so none are lost.
+    /// This clears them once every attack system has had its look.
     /// </summary>
-    [BurstCompile]
-    [WithAll(typeof(ChildTag))]
-    public partial struct KillEvilChildrenJob : IJobEntity
-    {
-        public double TimeElapsed;
-        [ReadOnly] public NativeArray<BearAttack> BearAttacks;
-        [ReadOnly] public NativeArray<LocalTransform> Transforms;
-        [ReadOnly] public NativeArray<Entity> BearEntities;
-        [ReadOnly] public ComponentLookup<Knockback> LargeChildLookup;
-        [WriteOnly] public NativeList<Entity>.ParallelWriter KillList;
-        [WriteOnly] public NativeList<KnockbackRequestData>.ParallelWriter KnockbackRequests;
-
-        private void Execute(Entity entity, in LocalTransform transform, ref HitsToKill hits)
-        {
-            var isOnKillList = false;
-            for (var i = 0; i < Transforms.Length; i++)
-            {
-                if (BearAttacks[i].HasHit) continue;
-                if (BearAttacks[i].FrameToHit > TimeElapsed) continue;
-
-                //Get position of the attack sphere
-                var attackPosition = Transforms[i].Position +
-                                     Transforms[i].Forward() *
-                                     BearAttacks[i].DistanceForward;
-
-                var distanceToAttack = math.distance(attackPosition, transform.Position);
-                if (distanceToAttack >= BearAttacks[i].Radius) continue;
-
-                //Large children add a knockback force when attacked.
-                if (LargeChildLookup.TryGetComponent(entity, out var knockbackComp))
-                {
-                    // Get horizontal-only direction from child to bear (away from child)
-                    var towardBear = Transforms[i].Position - transform.Position;
-                    towardBear.y = 0f;
-                    var horizontalDir = math.normalizesafe(towardBear, math.forward());
-
-                    // Build a unit launch vector at the child's fixed upward angle
-                    var launchAngle = math.radians(knockbackComp.LaunchAngle);
-                    var knockDir = new float3(
-                        horizontalDir.x * math.cos(launchAngle),
-                        math.sin(launchAngle),
-                        horizontalDir.z * math.cos(launchAngle)
-                    );
-
-                    KnockbackRequests.AddNoResize(new KnockbackRequestData
-                    {
-                        Target = BearEntities[i],
-                        Direction = knockDir,
-                        Force = knockbackComp.Force
-                    });
-                }
-
-                hits.Value--;
-                if (hits.Value > 0 || isOnKillList) continue;
-
-                //Only list a child once, even if two bears finish it off in the same frame.
-                KillList.AddNoResize(entity);
-                isOnKillList = true;
-            }
-        }
-    }
-
-
-    [UpdateAfter(typeof(ObstacleAttackSystem))]
-    public partial struct BearAttackResetSystem : ISystem
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(BearAttackSystem))]
+    public partial struct BearInputResetSystem : ISystem
     {
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var elapsedTime = SystemAPI.Time.ElapsedTime;
-            foreach (var attack in SystemAPI
-                         .Query<RefRW<BearAttack>>())
+            foreach (var control in SystemAPI.Query<RefRW<ThirdPersonCharacterControl>>().WithAll<BearAttack>())
             {
-                if (!attack.ValueRO.HasHit && attack.ValueRO.FrameToHit <= elapsedTime)
-                {
-                    attack.ValueRW.HasHit = true;
-                }
+                control.ValueRW.Attack = false;
+                control.ValueRW.Devour = false;
             }
         }
     }

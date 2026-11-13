@@ -11,7 +11,8 @@ using Unity.Mathematics;
 
 namespace Systems.Animations
 {
-    [UpdateBefore(typeof(Player.BearAttackSystem))]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(Player.BearAttackSystem))]
     public partial struct AnimationStateDiscoverySystem : ISystem
     {
         [BurstCompile]
@@ -33,40 +34,52 @@ namespace Systems.Animations
         [BurstCompile]
         private void DiscoverPlayerAnimationState(ref SystemState state)
         {
-            foreach (var (animationState, characterControl, characterBody, bearAttack) in SystemAPI
-                         .Query<RefRW<AnimationStateComp>, RefRW<ThirdPersonCharacterControl>,
-                             RefRO<KinematicCharacterBody>, RefRO<BearAttack>>())
+            foreach (var (animationState, characterBody, slam, request) in SystemAPI
+                         .Query<RefRW<AnimationStateComp>, RefRO<KinematicCharacterBody>,
+                             RefRO<BearSlam>, RefRW<BearAnimationRequest>>())
             {
                 var currentState = animationState.ValueRO.Value;
-                var isGrounded = characterBody.ValueRO.IsGrounded;
+                
+                //An attack that started this frame plays its one-shot animation.
+                if (request.ValueRO.Pending)
+                {
+                    request.ValueRW.Pending = false;
+                    animationState.ValueRW.Value = request.ValueRO.Value;
+                    animationState.ValueRW.HasChangedThisFrame = true;
+                    continue;
+                }
+
+                //Hold the slam pose until the bear lands.
+                if (slam.ValueRO.IsSlamming)
+                {
+                    animationState.ValueRW.HasChangedThisFrame = false;
+                    continue;
+                }
+                
                 var velocity = math.length(characterBody.ValueRO.RelativeVelocity);
+                var newState = currentState;
                 
-                if (characterControl.ValueRO.Attack && 
-                    bearAttack.ValueRO.FrameCooldownFinishes < SystemAPI.Time.ElapsedTime)
-                {
-                    animationState.ValueRW.Value = AnimationStateEnum.Attack;
-                }
-                else if (!isGrounded)
-                {
-                    animationState.ValueRW.Value = AnimationStateEnum.Jump;
-                }
+                if (!characterBody.ValueRO.IsGrounded)
+                    newState = AnimationStateEnum.Jump;
                 else if (velocity < animationState.ValueRO.IdleWalkThreshold)
-                {
-                    animationState.ValueRW.Value = AnimationStateEnum.Idle;
-                }
-                else if (velocity > animationState.ValueRO.IdleWalkThreshold &&
-                         velocity < animationState.ValueRO.WalkRunThreshold)
-                {
-                    animationState.ValueRW.Value = AnimationStateEnum.Walk;
-                }
-                else if (velocity > animationState.ValueRO.WalkRunThreshold)
-                {
-                    animationState.ValueRW.Value = AnimationStateEnum.Run;
-                }
+                    newState = AnimationStateEnum.Idle;
+                else if (velocity < animationState.ValueRO.WalkRunThreshold)
+                    newState = AnimationStateEnum.Walk;
+                else
+                    newState = AnimationStateEnum.Run;
+
+                //Going from an attack to airborne must not fire the jump trigger, which would cut the attack off.
+                var isJumpAfterAttack = newState == AnimationStateEnum.Jump && IsAttackState(currentState);
                 
-                animationState.ValueRW.HasChangedThisFrame = 
-                    animationState.ValueRO.Value != currentState;
+                animationState.ValueRW.Value = newState;
+                animationState.ValueRW.HasChangedThisFrame = newState != currentState && !isJumpAfterAttack;
             }
+        }
+
+        private static bool IsAttackState(AnimationStateEnum state)
+        {
+            return state is AnimationStateEnum.Attack or AnimationStateEnum.Slam
+                or AnimationStateEnum.Devour or AnimationStateEnum.Spit;
         }
         
         [BurstCompile]

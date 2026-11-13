@@ -14,6 +14,9 @@ namespace Mono
         private static readonly int Run = Animator.StringToHash("Run");
         private static readonly int Jump = Animator.StringToHash("Jump");
         private static readonly int Attack = Animator.StringToHash("Attack");
+        private static readonly int Slam = Animator.StringToHash("Slam");
+        private static readonly int Devour = Animator.StringToHash("Devour");
+        private static readonly int Spit = Animator.StringToHash("Spit");
 
         private void Awake()
         {
@@ -45,6 +48,15 @@ namespace Mono
                     break;
                 case AnimationStateEnum.Attack:
                     animator.SetTrigger(Attack);
+                    break;
+                case AnimationStateEnum.Slam:
+                    animator.SetTrigger(Slam);
+                    break;
+                case AnimationStateEnum.Devour:
+                    animator.SetTrigger(Devour);
+                    break;
+                case AnimationStateEnum.Spit:
+                    animator.SetTrigger(Spit);
                     break;
                 case AnimationStateEnum.Fear:
                     UnsetAll(animator);

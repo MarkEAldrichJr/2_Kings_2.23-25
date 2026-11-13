@@ -17,6 +17,9 @@ namespace Authoring
         public GameObject tankyChildPrefab;
         public GameObject largeChildPrefab;
         
+        [Header("Environment")]
+        public GameObject cityGatePrefab;
+        
         public class PrefabAuthoringBaker : Baker<PrefabAuthoring>
         {
             public override void Bake(PrefabAuthoring authoring)
@@ -41,7 +44,11 @@ namespace Authoring
                     BaseChild = baseChildEntity,
                     FastChild = fastChildEntity,
                     TankyChild = tankyChildEntity,
-                    LargeChild = largeChildEntity
+                    LargeChild = largeChildEntity,
+                    
+                    CityGate = authoring.cityGatePrefab
+                        ? GetEntity(authoring.cityGatePrefab, TransformUsageFlags.Dynamic)
+                        : Entity.Null
                 });
             }
         }

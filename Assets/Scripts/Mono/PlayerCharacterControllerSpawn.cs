@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Mono
 {
@@ -46,6 +47,11 @@ namespace Mono
             {
                 ControlledCharacter = _refStorage.Character,
                 ControlledCamera = _refStorage.OrbitCamera
+            });
+
+            _entityManager.AddComponentData(_refStorage.Character, new PlayerScore
+            {
+                PlayerIndex = TryGetComponent<PlayerInput>(out var playerInput) ? playerInput.playerIndex : 0
             });
 
             //Adding animState to Character over Player.  Character has direct reference to Ground state

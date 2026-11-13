@@ -60,6 +60,15 @@ namespace Mono
             _entityManager.SetComponentData(_playerRef.Player, inputs);
         }
 
+        public void OnDevour(InputValue value)
+        {
+            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
+            
+            inputs.DevourPressed.Set(tick);
+            _entityManager.SetComponentData(_playerRef.Player, inputs);
+        }
+        
         public void OnJump(InputValue value)
         {
             if (_timeSinceSpawn < ButtonInputDelay) return;

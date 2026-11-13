@@ -196,6 +196,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &40042432
 Transform:
@@ -211,6 +212,53 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 323982418}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &183252819
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 183252821}
+  - component: {fileID: 183252820}
+  m_Layer: 0
+  m_Name: Graphics Settings
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &183252820
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 183252819}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c0fecacd1626c37458af609689ec683f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mono.GraphicsSettingsApplier
+  shadowLights:
+  - {fileID: 1741952853}
+  postProcessingVolume: {fileID: 832575518}
+--- !u!4 &183252821
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 183252819}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &297487720
 GameObject:
@@ -269,7 +317,11 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Press A to join!
+  m_text: 'Press A to join!
+
+    <size=28%>Attack: RT / Left Click     Slam: Attack in the air     Jump: A / Space
+
+    Devour: X / E / Right Click, then press again within 5 seconds to fire the child</size>'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5302535af1044152a457ed104f1f4b91, type: 2}
   m_sharedMaterial: {fileID: 2100000, guid: 90722b8bd74d9aa49958562aff7bdf76, type: 2}
@@ -319,7 +371,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 0
-  m_ActiveFontFeatures: 6e72656b
+  m_ActiveFontFeatures: 6e72656bu
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -461,6 +513,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &360600954
 Transform:
@@ -534,13 +587,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "2 Kings 2:23-25\r\nEnglish Standard Version\r\n\r\n23 He went up from
-    there to Bethel, and while he was going up on the way, some small boys came out
-    of the city and jeered at him, saying, \u201CGo up, you baldhead! Go up, you
-    baldhead!\u201D 24 And he turned around, and when he saw them, he cursed them
-    in the name of the LORD. And two she-bears came out of the woods and mauled forty-two
-    of the boys. 25 From there he went on to Mount Carmel, and from there he returned
-    to Samaria.\n\nAnyway, you're playing as the she-bears..."
+  m_text: "2 Kings 2:23-25\r\nEnglish Standard Version\r\n\r\n23 He went up from there to Bethel, and while he was going up on the way, some small boys came out of the city and jeered at him, saying, \u201CGo up, you baldhead! Go up, you baldhead!\u201D 24 And he turned around, and when he saw them, he cursed them in the name of the LORD. And two she-bears came out of the woods and mauled forty-two of the boys. 25 From there he went on to Mount Carmel, and from there he returned to Samaria.\n\nAnyway, you're playing as the she-bears..."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 5302535af1044152a457ed104f1f4b91, type: 2}
   m_sharedMaterial: {fileID: 2100000, guid: 90722b8bd74d9aa49958562aff7bdf76, type: 2}
@@ -590,7 +637,7 @@ MonoBehaviour:
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 0
-  m_ActiveFontFeatures: 6e72656b
+  m_ActiveFontFeatures: 6e72656bu
   m_enableExtraPadding: 0
   checkPaddingRequired: 0
   m_isRichText: 1
@@ -833,7 +880,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Scenes::Unity.Scenes.SubScene
   _SceneAsset: {fileID: 102900000, guid: 265be1616458e6042aa655547d8cce7a, type: 3}
-  _HierarchyColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   AutoLoadScene: 1
   _SceneGUID:
     Value:
@@ -1449,6 +1495,114 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!1 &1212940748
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1212940750}
+  - component: {fileID: 1212940749}
+  m_Layer: 0
+  m_Name: Game Effects
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1212940749
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1212940748}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34ecf6654c78a2d449412a8c2c449f99, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mono.GameEffects
+  effects:
+  - type: 0
+    particles: {fileID: 4512673936110575063, guid: c2c9068881c440c429b85629c7d5ab10, type: 3}
+    clips:
+    - {fileID: 8300000, guid: d778a961ceb45de47b2d4eb9cb248d56, type: 3}
+    volume: 0.9
+  - type: 1
+    particles: {fileID: 934649534598700054, guid: 070683dde6e9a5d478adfc49c4d71c22, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 62baafcbf1ca60044b6a6f244b83f24c, type: 3}
+    volume: 0.9
+  - type: 2
+    particles: {fileID: 4604796793026579345, guid: 88f60f290a37ec74299f76f3bdc882c7, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 8773a9462b029444498d0778f325cd58, type: 3}
+    volume: 0.9
+  - type: 3
+    particles: {fileID: 2321573607491234050, guid: 07592493c66f15048b8f475ec471af5c, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 94ca5252473cdb74482d898b629b51fd, type: 3}
+    volume: 0.9
+  - type: 4
+    particles: {fileID: 7721735428829506103, guid: b6ef813dc8a18d944a31d869c99b820c, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 43a3402eac674c94086c3aa64083ede4, type: 3}
+    volume: 0.9
+  - type: 5
+    particles: {fileID: 7899506143736147621, guid: 150c8c68ea41fc64da23e01770dd5112, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 77b222b61ded40441ba66bbdb1d90cf3, type: 3}
+    volume: 0.9
+  - type: 6
+    particles: {fileID: 1717018840383228638, guid: 875d0c4a41eb58140bf812a140398ec9, type: 3}
+    clips:
+    - {fileID: 8300000, guid: ef34f6842ec68bc42832ac0f085bcc54, type: 3}
+    volume: 0.9
+  - type: 7
+    particles: {fileID: 3823473593481373636, guid: 7b1af1d2c6f9e28409004886eb9108c5, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 94ad881b7d89dc444a1f63332380a423, type: 3}
+    volume: 0.9
+  - type: 8
+    particles: {fileID: 4366899491441097427, guid: 3872df0806c9ac345b6269e7556806c2, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 326aa33cec37d33459124f83bbbafca0, type: 3}
+    volume: 0.9
+  - type: 9
+    particles: {fileID: 3151760355270558209, guid: cf4557393e3195346811c91557d970bf, type: 3}
+    clips:
+    - {fileID: 8300000, guid: f37b5c905b543b543b6975b2d4c597ac, type: 3}
+    volume: 0.9
+  - type: 10
+    particles: {fileID: 2297638544662645913, guid: 6c5d8c31599da5f44bb7906790709269, type: 3}
+    clips:
+    - {fileID: 8300000, guid: ea2b71ebd8cb0dd48830b59b0a07f4a3, type: 3}
+    volume: 0.9
+  - type: 11
+    particles: {fileID: 1864533843432801102, guid: 19f6acc1c2d215c4eb05fe2f1f7d97c5, type: 3}
+    clips:
+    - {fileID: 8300000, guid: 200d846e30ee944408fc47c5caaa3157, type: 3}
+    volume: 0.9
+  copiesPerEffect: 3
+  audioSourceCount: 12
+  spatialBlend: 0.5
+--- !u!4 &1212940750
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1212940748}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1239053446
 GameObject:
   m_ObjectHideFlags: 0
@@ -1526,6 +1680,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &1239053449
 Transform:
@@ -1593,6 +1748,7 @@ MonoBehaviour:
       m_Interactions: 
       m_SingletonActionBindings: []
       m_Flags: 0
+      m_Priority: 0
     m_Reference: {fileID: 0}
   m_PlayerPrefab: {fileID: 1425001504281502836, guid: 270e86900a22894418dbeb994b31c129, type: 3}
   m_SplitScreen: 1
@@ -2306,6 +2462,7 @@ Terrain:
   m_AllowAutoConnect: 1
   m_EnableHeightmapRayTracing: 1
   m_EnableTreesAndDetailsRayTracing: 0
+  m_EnableHeightmapLODFrustumCulling: 1
   m_TreeMotionVectorModeOverride: 3
 --- !u!4 &1954390599
 Transform:
@@ -2373,3 +2530,5 @@ SceneRoots:
   - {fileID: 644882899}
   - {fileID: 1146175705}
   - {fileID: 1816082378}
+  - {fileID: 1212940750}
+  - {fileID: 183252821}

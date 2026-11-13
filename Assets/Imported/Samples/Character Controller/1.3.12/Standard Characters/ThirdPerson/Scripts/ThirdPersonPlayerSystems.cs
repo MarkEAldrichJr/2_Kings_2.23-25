@@ -92,8 +92,10 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
                     // Jump
                     characterControl.Jump = playerInputs.ValueRO.JumpPressed.IsSet(tick);
                     
-                    //Attack
-                    characterControl.Attack = playerInputs.ValueRO.AttackPressed.IsSet(tick);
+                    //Attack and Devour are read at a variable rate, so a press is latched here and
+                    //cleared by BearInputResetSystem. Assigning would lose it on frames with two fixed steps.
+                    if (playerInputs.ValueRO.AttackPressed.IsSet(tick)) characterControl.Attack = true;
+                    if (playerInputs.ValueRO.DevourPressed.IsSet(tick)) characterControl.Devour = true;
                     
                     SystemAPI.SetComponent(player.ValueRO.ControlledCharacter, characterControl);
                 }

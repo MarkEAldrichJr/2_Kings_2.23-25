@@ -6,6 +6,8 @@ namespace Authoring
     public class WalkingPointAuthoring : MonoBehaviour
     {
         [SerializeField] private GameObject nextPoint;
+
+        public GameObject NextPoint => nextPoint;
         
         public class WalkingPointBaker : Baker<WalkingPointAuthoring>
         {

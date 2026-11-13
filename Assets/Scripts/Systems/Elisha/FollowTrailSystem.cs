@@ -2,6 +2,7 @@
 using Authoring.Elisha;
 using Component;
 using ProjectDawn.Navigation;
+using Systems.General;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -10,12 +11,18 @@ using Unity.Transforms;
 
 namespace Systems.Elisha
 {
+    /// <summary>
+    /// Moves Elisha from walking point to walking point. Reaching the halfway point raises the
+    /// city gate at the last point, and reaching the gate wins the game.
+    /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial struct FollowTrailSystem : ISystem
     {
+        private const float ArrivalDistanceSq = 2f;
+
         private EntityQuery _followTrailQuery;
         private EntityQuery _walkPointQuery;
-        
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
@@ -27,7 +34,7 @@ namespace Systems.Elisha
             var walkPointBuilder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<WalkingPoint, LocalToWorld>();
             _walkPointQuery = state.GetEntityQuery(walkPointBuilder);
-            
+
             state.RequireForUpdate(_followTrailQuery);
             state.RequireForUpdate(_walkPointQuery);
         }
@@ -35,21 +42,74 @@ namespace Systems.Elisha
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (var (trail, trans, body) in SystemAPI
+            var reachedPoint = Entity.Null;
+            var elisha = Entity.Null;
+
+            foreach (var (trail, trans, body, entity) in SystemAPI
                          .Query<RefRW<FollowTrail>, RefRO<LocalTransform>, RefRW<AgentBody>>()
-                         .WithNone<RequirePlayerTag>())
+                         .WithNone<RequirePlayerTag>()
+                         .WithEntityAccess())
             {
                 var targetPos =  state.EntityManager.GetComponentData<LocalToWorld>(trail.ValueRO.Target).Position;
                 var dist = math.distancesq(targetPos, trans.ValueRO.Position);
 
-                if (dist > 2) continue;
-                
+                if (dist > ArrivalDistanceSq) continue;
+
+                reachedPoint = trail.ValueRO.Target;
+                elisha = entity;
+
                 var nextPos = state.EntityManager.GetComponentData<WalkingPoint>(trail.ValueRO.Target).NextPoint;
                 trail.ValueRW.Target = nextPos;
-                
+
                 targetPos = state.EntityManager.GetComponentData<LocalToWorld>(trail.ValueRO.Target).Position;
                 body.ValueRW.SetDestination(targetPos);
             }
+
+            if (reachedPoint != Entity.Null && SystemAPI.HasComponent<TrailMilestones>(elisha))
+                HandleMilestone(ref state, elisha, reachedPoint);
+        }
+
+        private void HandleMilestone(ref SystemState state, Entity elisha, Entity reachedPoint)
+        {
+            var milestones = SystemAPI.GetComponent<TrailMilestones>(elisha);
+
+            if (!milestones.HasGateSpawned && reachedPoint == milestones.HalfwayPoint)
+            {
+                milestones.HasGateSpawned = true;
+                SystemAPI.SetComponent(elisha, milestones);
+                SpawnCityGate(ref state, milestones);
+            }
+            else if (milestones.HasGateSpawned && reachedPoint == milestones.LastPoint)
+            {
+                //Elisha has reached the city. GameOverSceneSystem tallies the scores.
+                var gameEnd = state.EntityManager.CreateEntity();
+                state.EntityManager.AddComponent<GameOverTag>(gameEnd);
+                state.EntityManager.AddComponent<GameWonTag>(gameEnd);
+            }
+        }
+
+        /// <summary>
+        /// Places the gate on the last walking point, facing back down the trail toward Elisha.
+        /// </summary>
+        private void SpawnCityGate(ref SystemState state, in TrailMilestones milestones)
+        {
+            if (!SystemAPI.TryGetSingleton<EntityPrefabComponent>(out var prefabs)) return;
+            if (prefabs.CityGate == Entity.Null) return;
+
+            var gatePosition = SystemAPI.GetComponent<LocalToWorld>(milestones.LastPoint).Position;
+            var approachFrom = SystemAPI.GetComponent<LocalToWorld>(milestones.PointBeforeLast).Position;
+            var facing = approachFrom - gatePosition;
+            facing.y = 0f;
+
+            if (SystemAPI.TryGetSingletonBuffer<GameEffectEvent>(out var effects))
+                effects.Add(new GameEffectEvent { Type = GameEffectType.GateAppear, Position = gatePosition });
+
+            //Structural change: no component references are used after this.
+            var gate = state.EntityManager.Instantiate(prefabs.CityGate);
+            var transform = state.EntityManager.GetComponentData<LocalTransform>(gate);
+            transform.Position = gatePosition;
+            transform.Rotation = quaternion.LookRotationSafe(math.normalizesafe(facing, math.forward()), math.up());
+            state.EntityManager.SetComponentData(gate, transform);
         }
     }
 }

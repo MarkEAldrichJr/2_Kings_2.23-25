@@ -13,6 +13,7 @@ namespace Mono
         [SerializeField] private TextMeshProUGUI timerText;
         [SerializeField] private TextMeshProUGUI promptText;
         [SerializeField] private float timer;
+        [SerializeField] private string sceneToLoad = "MainGameScene";
 
         private float _timeLeft;
         private string _timeWritten;
@@ -61,7 +62,7 @@ namespace Mono
             return true;
         }
 
-        private static void ActOnInput()
+        private void ActOnInput()
         {
             var gamepad = Gamepad.current;
             if (gamepad is { wasUpdatedThisFrame: true })
@@ -70,7 +71,7 @@ namespace Mono
                 {
                     if (control is ButtonControl { wasPressedThisFrame: true })
                     {
-                        LoadFirstScene();
+                        LoadNextScene();
                         return;
                     }
                 }
@@ -79,10 +80,10 @@ namespace Mono
                 (Keyboard.current.spaceKey.wasPressedThisFrame ||
                  Keyboard.current.enterKey.wasPressedThisFrame))
             {
-                LoadFirstScene();
+                LoadNextScene();
             }
         }
         
-        private static void LoadFirstScene() => SceneManager.LoadScene(0);
+        private void LoadNextScene() => SceneManager.LoadScene(sceneToLoad);
     }
 }
