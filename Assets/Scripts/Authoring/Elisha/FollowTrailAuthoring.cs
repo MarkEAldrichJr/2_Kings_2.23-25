@@ -27,6 +27,7 @@ namespace Authoring.Elisha
                 AddComponent(entity, new TrailMilestones
                 {
                     HalfwayPoint = GetEntity(trail[trail.Count / 2], TransformUsageFlags.Renderable),
+                    ThreeQuarterPoint = GetEntity(trail[trail.Count * 3 / 4], TransformUsageFlags.Renderable),
                     LastPoint = GetEntity(trail[^1], TransformUsageFlags.Renderable),
                     PointBeforeLast = GetEntity(trail[^2], TransformUsageFlags.Renderable)
                 });
@@ -63,11 +64,13 @@ namespace Authoring.Elisha
 
     /// <summary>
     /// The points on Elisha's trail that matter to the ending. The city gate appears at
-    /// LastPoint when he reaches HalfwayPoint, and reaching the gate wins the game.
+    /// LastPoint when he reaches HalfwayPoint, and reaching the gate wins the game. Reaching
+    /// HalfwayPoint and ThreeQuarterPoint also sends a wave of children.
     /// </summary>
     public struct TrailMilestones : IComponentData
     {
         public Entity HalfwayPoint;
+        public Entity ThreeQuarterPoint;
         public Entity LastPoint;
         public Entity PointBeforeLast;
         public bool HasGateSpawned;

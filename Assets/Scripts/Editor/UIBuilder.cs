@@ -294,6 +294,7 @@ namespace EditorTools
             slider.transform.SetParent(canvas, false);
             DestroyChild(canvas, "Top HUD");
             DestroyChild(canvas, "Gate Banner");
+            DestroyChild(canvas, "Halfway Banner");
 
             var top = new GameObject("Top HUD", typeof(RectTransform)).GetComponent<RectTransform>();
             top.SetParent(canvas, false);
@@ -390,18 +391,14 @@ namespace EditorTools
             kills.rectTransform.sizeDelta = new Vector2(860f, 40f);
             kills.gameObject.AddComponent<Shadow>().effectColor = _theme.shadow;
 
-            //The gate announcement, in the middle of the screen.
-            var banner = new GameObject("Gate Banner", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
+            //The halfway announcement, in the middle of the screen. It doesn't mention the gate on purpose.
+            var banner = new GameObject("Halfway Banner", typeof(RectTransform), typeof(CanvasGroup)).GetComponent<RectTransform>();
             banner.SetParent(canvas, false);
-            Centered(banner, new Vector2(0f, 40f), new Vector2(1400f, 240f));
-            var bannerTitle = NewText(banner, "Title", "THE GATE OF BETHEL RISES!", _theme.titleFont, 120f, _theme.gold,
+            Centered(banner, new Vector2(0f, 40f), new Vector2(1400f, 170f));
+            var bannerTitle = NewText(banner, "Title", "YOU'RE HALFWAY THERE!", _theme.titleFont, 120f, _theme.gold,
                 TextAlignmentOptions.Center);
-            Stretch(bannerTitle.rectTransform, new Vector2(0f, 70f), Vector2.zero);
+            Stretch(bannerTitle.rectTransform);
             UseTitleShadow(bannerTitle);
-            var bannerText = NewText(banner, "Subtitle", "Get Elisha to the end of the trail!", _theme.bodyFont, 44f,
-                _theme.text, TextAlignmentOptions.Center);
-            Stretch(bannerText.rectTransform, Vector2.zero, new Vector2(0f, -170f));
-            bannerText.gameObject.AddComponent<Shadow>().effectColor = _theme.shadow;
 
             var trail = top.gameObject.AddComponent<TrailProgressUI>();
             var trailSo = new SerializedObject(trail);
@@ -410,7 +407,7 @@ namespace EditorTools
             trailSo.FindProperty("elishaMarker").objectReferenceValue = elisha.rectTransform;
             trailSo.FindProperty("gateMarker").objectReferenceValue = gate;
             trailSo.FindProperty("barrierMarkerTemplate").objectReferenceValue = barrierTemplate;
-            trailSo.FindProperty("gateBanner").objectReferenceValue = banner.GetComponent<CanvasGroup>();
+            trailSo.FindProperty("halfwayBanner").objectReferenceValue = banner.GetComponent<CanvasGroup>();
             trailSo.ApplyModifiedPropertiesWithoutUndo();
 
             var so = new SerializedObject(globalUI);

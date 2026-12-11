@@ -50,7 +50,7 @@ namespace Systems
                 current.ValueRO.TimeToSpawnNext * settings.SpawnTimerRateChange,
                 (double)settings.MinSpawnTime);
             current.ValueRW.TimeToSpawnNext = timeToSpawnNext;
-            current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext;
+            current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext / math.max(current.ValueRO.SpawnRateMultiplier, 0.01f);
 
             var elishaPos = _elishaQuery.GetSingleton<LocalTransform>().Position;
             if (!NavMeshUtility.TryGetRandomPoint(ref _random, elishaPos,
@@ -67,7 +67,7 @@ namespace Systems
             state.EntityManager.SetComponentData(spawn, trans);
         }
 
-        private static Entity PickChildPrefab(ref Random random, in DifficultySettings settings,
+        public static Entity PickChildPrefab(ref Random random, in DifficultySettings settings,
             in EntityPrefabComponent prefabs)
         {
             var roll = random.NextFloat(0f, 1f);

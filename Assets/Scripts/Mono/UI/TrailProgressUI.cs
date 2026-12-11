@@ -8,6 +8,7 @@ using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace Mono.UI
@@ -28,8 +29,10 @@ namespace Mono.UI
         [Tooltip("Barriers further than this from the trail are left off the strip.")]
         [SerializeField] private float maxBarrierDistanceFromTrail = 4f;
 
-        [Header("Gate announcement")]
-        [SerializeField] private CanvasGroup gateBanner;
+        [Header("Halfway announcement")]
+        [Tooltip("\"You're halfway there!\", shown when Elisha reaches the halfway point.")]
+        [FormerlySerializedAs("gateBanner")]
+        [SerializeField] private CanvasGroup halfwayBanner;
         [SerializeField] private float bannerDuration = 4f;
 
         private readonly List<float3> _trailPoints = new();
@@ -47,7 +50,7 @@ namespace Mono.UI
         private void Awake()
         {
             if (barrierMarkerTemplate) barrierMarkerTemplate.gameObject.SetActive(false);
-            if (gateBanner) gateBanner.gameObject.SetActive(false);
+            if (halfwayBanner) halfwayBanner.gameObject.SetActive(false);
         }
 
         private void Start()
@@ -176,7 +179,7 @@ namespace Mono.UI
             if (isGateUp && !_gateWasUp)
             {
                 _bannerStartTime = Time.time;
-                if (gateBanner) gateBanner.gameObject.SetActive(true);
+                if (halfwayBanner) halfwayBanner.gameObject.SetActive(true);
             }
             _gateWasUp = isGateUp;
 
@@ -185,19 +188,19 @@ namespace Mono.UI
 
         private void AnimateBanner()
         {
-            if (!gateBanner || !gateBanner.gameObject.activeSelf) return;
+            if (!halfwayBanner || !halfwayBanner.gameObject.activeSelf) return;
 
             var t = (Time.time - _bannerStartTime) / bannerDuration;
             if (t >= 1f)
             {
-                gateBanner.gameObject.SetActive(false);
+                halfwayBanner.gameObject.SetActive(false);
                 return;
             }
 
             //Slam in, hold, fade.
             var scale = t < 0.08f ? Mathf.Lerp(1.8f, 1f, t / 0.08f) : 1f;
-            gateBanner.transform.localScale = Vector3.one * scale;
-            gateBanner.alpha = t < 0.08f ? t / 0.08f : t > 0.8f ? 1f - (t - 0.8f) / 0.2f : 1f;
+            halfwayBanner.transform.localScale = Vector3.one * scale;
+            halfwayBanner.alpha = t < 0.08f ? t / 0.08f : t > 0.8f ? 1f - (t - 0.8f) / 0.2f : 1f;
         }
 
         private float GetDistanceAlongTrail(float3 position, out float distanceFromTrail)

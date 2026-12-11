@@ -762,8 +762,7 @@ namespace EditorTools
         private const string HowToPlay =
             "Elisha walks the road to Bethel on his own. Children pour out of the woods to mock him, and " +
             "every jeer drains his <b>faith</b>. You are the she-bears: keep the children off him and smash " +
-            "the barriers in his way. Halfway along, the gate of Bethel rises at the end of the trail. " +
-            "Get him there before his faith runs out.";
+            "the barriers in his way. Get him to Bethel before his faith runs out!";
 
         private const string ControlsTable =
             "<b><color=#F9CC40>Action<pos=30%>Gamepad<pos=62%>Keyboard and mouse</color></b>\n" +

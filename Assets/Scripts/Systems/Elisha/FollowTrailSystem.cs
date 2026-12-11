@@ -13,7 +13,8 @@ namespace Systems.Elisha
 {
     /// <summary>
     /// Moves Elisha from walking point to walking point. Reaching the halfway point raises the
-    /// city gate at the last point, and reaching the gate wins the game.
+    /// city gate at the last point, sends a wave of children and makes spawns more frequent.
+    /// Three quarters of the way sends another wave, and reaching the gate wins the game.
     /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial struct FollowTrailSystem : ISystem
@@ -78,6 +79,12 @@ namespace Systems.Elisha
                 milestones.HasGateSpawned = true;
                 SystemAPI.SetComponent(elisha, milestones);
                 SpawnCityGate(ref state, milestones);
+                StartHalfwayWave(ref state);
+            }
+            else if (reachedPoint == milestones.ThreeQuarterPoint)
+            {
+                if (SystemAPI.TryGetSingleton<DifficultySettings>(out var settings))
+                    QueueWave(ref state, settings.ThreeQuarterWave);
             }
             else if (milestones.HasGateSpawned && reachedPoint == milestones.LastPoint)
             {
@@ -86,6 +93,24 @@ namespace Systems.Elisha
                 state.EntityManager.AddComponent<GameOverTag>(gameEnd);
                 state.EntityManager.AddComponent<GameWonTag>(gameEnd);
             }
+        }
+
+        private void StartHalfwayWave(ref SystemState state)
+        {
+            if (!SystemAPI.TryGetSingleton<DifficultySettings>(out var settings)) return;
+
+            QueueWave(ref state, settings.HalfwayWave);
+            if (SystemAPI.TryGetSingletonRW<DifficultyCurrent>(out var current))
+                current.ValueRW.SpawnRateMultiplier = settings.HalfwaySpawnRateMultiplier;
+        }
+
+        /// <summary>
+        /// ChildWaveSystem spawns the queued children ahead of Elisha over the next few frames.
+        /// </summary>
+        private void QueueWave(ref SystemState state, in ChildWave wave)
+        {
+            if (SystemAPI.TryGetSingletonRW<ChildWaveState>(out var waves))
+                waves.ValueRW.Pending += wave;
         }
 
         /// <summary>
