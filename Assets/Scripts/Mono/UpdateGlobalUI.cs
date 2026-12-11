@@ -4,6 +4,7 @@ using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Mono
@@ -16,6 +17,13 @@ namespace Mono
     {
         [Tooltip("Hidden until the first player joins, so it stays off the join screen.")]
         [SerializeField] private GameObject hudRoot;
+
+        [Header("Size")]
+        [Tooltip("Size of the faith bar, trail strip and mauled count with one or two players, as a share of the size they were built at.")]
+        [SerializeField] [Range(0.3f, 1f)] private float hudScale = 0.85f;
+        [Tooltip("With players stacked in rows, the shared HUD shrinks with the height of one player's view, so it covers about " +
+                 "the same share of the top views as of a single full screen. It never goes below this share of Hud Scale.")]
+        [SerializeField] [Range(0.1f, 1f)] private float minSplitScreenScale = 0.4f;
 
         [Header("Faith bar")]
         [SerializeField] private Slider faithSlider;
@@ -52,8 +60,26 @@ namespace Mono
             if (hudRoot && hudRoot.activeSelf != hasPlayers) hudRoot.SetActive(hasPlayers);
             if (!hasPlayers) return;
 
+            UpdateSize();
             UpdateFaith();
             UpdateKillCount();
+        }
+
+        /// <summary>
+        /// Sizes the shared HUD to the shortest player view: full height with one player or two side by side,
+        /// half with four, a quarter with sixteen.
+        /// </summary>
+        private void UpdateSize()
+        {
+            if (!hudRoot) return;
+
+            var viewHeight = 1f;
+            foreach (var player in PlayerInput.all)
+                if (player.camera)
+                    viewHeight = Mathf.Min(viewHeight, player.camera.rect.height);
+
+            var scale = hudScale * Mathf.Max(viewHeight, minSplitScreenScale);
+            hudRoot.transform.localScale = new Vector3(scale, scale, 1f);
         }
 
         private void UpdateFaith()
