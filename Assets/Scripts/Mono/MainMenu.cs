@@ -12,6 +12,9 @@ namespace Mono
     {
         [SerializeField] private string gameSceneName = "MainGameScene";
 
+        [Tooltip("The verse under the title. Hidden while the options panel covers it.")]
+        [SerializeField] private GameObject verseText;
+
         [Header("Main panel")]
         [SerializeField] private GameObject mainPanel;
         [SerializeField] private Button playButton;
@@ -70,6 +73,7 @@ namespace Mono
             if (!isShowingOptions) GameSettings.Save();
 
             mainPanel.SetActive(!isShowingOptions);
+            if (verseText) verseText.SetActive(!isShowingOptions);
             optionsPanel.SetActive(isShowingOptions);
 
             //Keep something selected so a gamepad or keyboard can navigate.

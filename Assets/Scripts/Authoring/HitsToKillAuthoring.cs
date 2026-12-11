@@ -14,6 +14,7 @@ namespace Authoring
                 AddComponent(entity, new HitsToKill
                 {
                     Value = authoring.hitsToDestroy,
+                    Max = authoring.hitsToDestroy,
                 });
             }
         }
@@ -22,5 +23,6 @@ namespace Authoring
     public struct HitsToKill : IComponentData
     {
         public int Value;
+        public int Max;     //hits it started with, for health bars
     }
 }

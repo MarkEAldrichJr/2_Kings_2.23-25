@@ -289,6 +289,7 @@ RectTransform:
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 8060162514852748235}
   - {fileID: 2938143690155050539}
   - {fileID: 1826221961940403619}
   - {fileID: 3479850646902225511}
@@ -379,6 +380,11 @@ MonoBehaviour:
   elishaFace: {fileID: 3643552792249039250}
   scoreText: {fileID: 1106190439781446285}
   devourText: {fileID: 2838143953577761898}
+  jumpCooldownText: {fileID: 0}
+  elishaArrow: {fileID: 0}
+  edgeMarginSides: 0.06
+  edgeMarginBottom: 0.08
+  edgeMarginTop: 0.16
 --- !u!1 &4889445082767659328
 GameObject:
   m_ObjectHideFlags: 0
@@ -857,3 +863,61 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!1 &8905951191411451868
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8060162514852748235}
+  - component: {fileID: 8128287844182021752}
+  m_Layer: 5
+  m_Name: Barrier Health Bars
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &8060162514852748235
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8905951191411451868}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5792996152860829658}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &8128287844182021752
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8905951191411451868}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c86ef0dbf60a1174ea9448bbf86174ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mono.BarrierHealthBars
+  playerCamera: {fileID: 355053816285321692}
+  showDistance: 40
+  heightOnBarrier: 0.65
+  maxViewportY: 0.84
+  barWidth: 220
+  barHeight: 26
+  pipSpacing: 4
+  fullPipColor: {r: 0.95, g: 0.78, b: 0.3, a: 1}
+  emptyPipColor: {r: 0.15, g: 0.12, b: 0.1, a: 0.85}
+  frameColor: {r: 0, g: 0, b: 0, a: 0.6}

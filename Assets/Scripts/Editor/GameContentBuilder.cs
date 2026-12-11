@@ -772,25 +772,27 @@ namespace EditorTools
         private static readonly Color Gold = new(0.95f, 0.78f, 0.3f);
         private static Scene _previousActiveScene;
 
+        private const string VerseText =
+            "<sup>23</sup> He went up from there to Bethel, and while he was going up on the way, some small boys " +
+            "came out of the city and jeered at him, saying, \u201CGo up, you baldhead! Go up, you baldhead!\u201D " +
+            "<sup>24</sup> And he turned around, and when he saw them, he cursed them in the name of the L<smallcaps>ord</smallcaps>. " +
+            "And two she-bears came out of the woods and mauled forty-two of the boys. " +
+            "<sup>25</sup> From there he went on to Mount Carmel, and from there he returned to Samaria.\n" +
+            "<align=right><size=75%><i>2 Kings 2:23\u201325, English Standard Version</i></size></align>";
+
         private static void BuildMenuScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             var canvas = CreateSceneBasics(scene, new Color(0.1f, 0.08f, 0.06f));
 
-            var splash = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Splash Screen.png");
-            if (splash != null)
-            {
-                var background = CreateUIObject("Background", canvas).AddComponent<RawImage>();
-                background.texture = splash;
-                Stretch(background.rectTransform);
-                var fitter = background.gameObject.AddComponent<AspectRatioFitter>();
-                fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                fitter.aspectRatio = (float)splash.width / splash.height;
-            }
-
             var title = CreateText(canvas, "Title", "2 Kings 2:23-25", 110f, TextAlignmentOptions.Center);
             title.color = Gold;
             SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(1600f, 140f));
+
+            //The same translation as the join screen in the game scene, with the reference under the verse.
+            var verse = CreateText(canvas, "Verse", VerseText, 38f, TextAlignmentOptions.TopLeft);
+            verse.lineSpacing = 8f;
+            SetAnchors(verse.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -250f), new Vector2(1500f, 400f));
 
             var mainPanel = CreatePanel(canvas, "Main Panel", new Vector2(520f, 380f), new Vector2(0f, -320f));
             var play = CreateButton(mainPanel, "Play Button", "Play");
@@ -810,6 +812,7 @@ namespace EditorTools
             var back = CreateButton(optionsPanel, "Back Button", "Back");
 
             var menu = new SerializedObject(canvas.gameObject.AddComponent<MainMenu>());
+            menu.FindProperty("verseText").objectReferenceValue = verse.gameObject;
             menu.FindProperty("mainPanel").objectReferenceValue = mainPanel.gameObject;
             menu.FindProperty("playButton").objectReferenceValue = play;
             menu.FindProperty("optionsButton").objectReferenceValue = options;
@@ -1014,6 +1017,238 @@ namespace EditorTools
                 knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd"),
                 checkmark = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Checkmark.psd")
             };
+        }
+
+        #endregion
+
+        #region Trees
+
+        private const string TexturesFolder = "Assets/Art/Textures/Generated";
+        private const string ForestFolder = "Assets/Imported/Fantasy Forest Environment Free Sample";
+        private const string TreePrefabPath = "Assets/Prefabs/Trees/tree_1 Variant.prefab";
+
+        //Matches TextureBrightness in ChangeTreeColorsSystem.
+        private const float TreeTextureBrightness = 0.35f;
+
+        /// <summary>
+        /// Moves the trees onto materials with greyscale textures, so ChangeTreeColorsSystem's tints
+        /// decide their color. The textures themselves are generated outside Unity.
+        /// </summary>
+        public static string SetUpTrees()
+        {
+            Log.Clear();
+            AssetDatabase.Refresh();
+
+            //The base colors are only what the Editor shows; at runtime every tree gets its own tint.
+            var bark = BuildTreeMaterial("Tree Bark", "bark01_bottom", "bark01_bottom.tga", "Tree Bark Grey.png",
+                new Color(0.4f, 0.35f, 0.3f));
+            var leaves = BuildTreeMaterial("Tree Leaves", "tree_branches", "tree_branches.png", "Tree Leaves Grey.png",
+                new Color(0.45f, 0.58f, 0.15f));
+
+            var prefabRoot = PrefabUtility.LoadPrefabContents(TreePrefabPath);
+            SwapTreeMaterials(prefabRoot.GetComponentsInChildren<MeshRenderer>(true), bark, leaves);
+            PrefabUtility.SaveAsPrefabAsset(prefabRoot, TreePrefabPath);
+            PrefabUtility.UnloadPrefabContents(prefabRoot);
+
+            var scene = GetOpenScene(SubScenePath);
+            var swapped = SwapTreeMaterials(
+                scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MeshRenderer>(true)), bark, leaves);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+
+            AssetDatabase.SaveAssets();
+            Log.AppendLine($"Trees: {swapped} tree renderers in the subscene now use Tree Bark and Tree Leaves");
+            return Log.ToString();
+        }
+
+        private static Material BuildTreeMaterial(string name, string sourceMaterial, string sourceTexture,
+            string greyTexture, Color editorColor)
+        {
+            EnsureFolder(MaterialsFolder);
+            var greyPath = $"{TexturesFolder}/{greyTexture}";
+            CopyTextureImportSettings($"{ForestFolder}/Textures/{sourceTexture}", greyPath);
+
+            var path = $"{MaterialsFolder}/{name}.mat";
+            if (!File.Exists(path)) AssetDatabase.CopyAsset($"{ForestFolder}/Materials/{sourceMaterial}.mat", path);
+
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(greyPath);
+            material.SetTexture("_BaseMap", texture);
+            if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+
+            var tint = (editorColor.linear / TreeTextureBrightness).gamma;
+            tint.a = 1f;
+            material.SetColor("_BaseColor", tint);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void CopyTextureImportSettings(string sourcePath, string targetPath)
+        {
+            var source = (TextureImporter)AssetImporter.GetAtPath(sourcePath);
+            var target = (TextureImporter)AssetImporter.GetAtPath(targetPath);
+
+            target.sRGBTexture = true;
+            target.alphaSource = source.alphaSource;
+            target.alphaIsTransparency = source.alphaIsTransparency;
+            target.mipmapEnabled = source.mipmapEnabled;
+            target.mipMapsPreserveCoverage = source.mipMapsPreserveCoverage;
+            target.alphaTestReferenceValue = source.alphaTestReferenceValue;
+            target.wrapMode = source.wrapMode;
+            target.filterMode = source.filterMode;
+            target.anisoLevel = source.anisoLevel;
+            target.maxTextureSize = source.maxTextureSize;
+            target.textureCompression = source.textureCompression;
+            target.SaveAndReimport();
+        }
+
+        private static int SwapTreeMaterials(IEnumerable<MeshRenderer> renderers, Material bark, Material leaves)
+        {
+            var swapped = 0;
+            foreach (var renderer in renderers)
+            {
+                var materials = renderer.sharedMaterials;
+                var hasChanged = false;
+
+                for (var i = 0; i < materials.Length; i++)
+                {
+                    if (materials[i] == null) continue;
+
+                    var replacement = materials[i].name switch
+                    {
+                        "bark01_bottom" => bark,
+                        "tree_branches" => leaves,
+                        _ => null
+                    };
+                    if (replacement == null) continue;
+
+                    materials[i] = replacement;
+                    hasChanged = true;
+                }
+
+                if (!hasChanged) continue;
+
+                renderer.sharedMaterials = materials;
+                EditorUtility.SetDirty(renderer);
+                swapped++;
+            }
+
+            return swapped;
+        }
+
+        #endregion
+
+        #region Large child spikes
+
+        private const string MeshesFolder = "Assets/Art/Meshes/Generated";
+        private const string LargeChildAvatarPath = "Assets/Prefabs/NPCs/Child Animators/Child Animator Large Variant.prefab";
+        private const string SpikeName = "Spike";
+
+        /// <summary>
+        /// Adds small black spikes to the Large child's avatar, the same way the Tanky child's metal
+        /// plates are added: plain objects parented under the armor pieces.
+        /// </summary>
+        public static string SetUpLargeChildSpikes()
+        {
+            Log.Clear();
+            var mesh = GetSpikeMesh();
+            var material = GetMaterial("Spike Black", new Color(0.012f, 0.012f, 0.012f), 0f);
+            
+            //Matte: with highlights and sky reflections the spikes read as dark blue instead of black.
+            material.SetFloat("_SpecularHighlights", 0f);
+            material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            material.SetFloat("_EnvironmentReflections", 0f);
+            material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+
+            var root = PrefabUtility.LoadPrefabContents(LargeChildAvatarPath);
+            var parent = root.GetComponentsInChildren<Transform>(true).First(t => t.name == "Starter_Chest");
+
+            foreach (var old in parent.Cast<Transform>().Where(t => t.name.StartsWith(SpikeName)).ToList())
+                UnityEngine.Object.DestroyImmediate(old.gameObject);
+
+            //Positions and directions are in the avatar's own space: +Z is forward, the torso
+            //runs from about 0.75 to 1.55 high and is about 0.43 wide and deep.
+            var spikes = new (Vector3 Position, Vector3 Direction, float Length)[]
+            {
+                //down the spine
+                (new Vector3(0f, 1.42f, -0.16f), new Vector3(0f, 0.5f, -1f), 0.26f),
+                (new Vector3(0f, 1.22f, -0.19f), new Vector3(0f, 0.15f, -1f), 0.28f),
+                (new Vector3(0f, 1.02f, -0.18f), new Vector3(0f, -0.1f, -1f), 0.24f),
+                //either side of the spine
+                (new Vector3(-0.13f, 1.32f, -0.16f), new Vector3(-0.5f, 0.3f, -1f), 0.22f),
+                (new Vector3(0.13f, 1.32f, -0.16f), new Vector3(0.5f, 0.3f, -1f), 0.22f),
+                //shoulders
+                (new Vector3(-0.27f, 1.56f, 0f), new Vector3(-0.45f, 1f, 0f), 0.22f),
+                (new Vector3(0.27f, 1.56f, 0f), new Vector3(0.45f, 1f, 0f), 0.22f),
+                (new Vector3(-0.33f, 1.46f, -0.03f), new Vector3(-1f, 0.25f, -0.25f), 0.2f),
+                (new Vector3(0.33f, 1.46f, -0.03f), new Vector3(1f, 0.25f, -0.25f), 0.2f)
+            };
+
+            const float spikeWidth = 0.09f;
+            var toParent = parent.worldToLocalMatrix * root.transform.localToWorldMatrix;
+            var rotationToParent = Quaternion.Inverse(parent.rotation) * root.transform.rotation;
+
+            for (var i = 0; i < spikes.Length; i++)
+            {
+                var spike = new GameObject($"{SpikeName} ({i + 1})") { layer = parent.gameObject.layer };
+                spike.AddComponent<MeshFilter>().sharedMesh = mesh;
+                spike.AddComponent<MeshRenderer>().sharedMaterial = material;
+
+                spike.transform.SetParent(parent, false);
+                spike.transform.localPosition = toParent.MultiplyPoint3x4(spikes[i].Position);
+                spike.transform.localRotation = rotationToParent *
+                                                Quaternion.FromToRotation(Vector3.up, spikes[i].Direction.normalized);
+                spike.transform.localScale = new Vector3(spikeWidth, spikes[i].Length, spikeWidth);
+            }
+
+            PrefabUtility.SaveAsPrefabAsset(root, LargeChildAvatarPath);
+            PrefabUtility.UnloadPrefabContents(root);
+            AssetDatabase.SaveAssets();
+            Log.AppendLine($"Large child: {spikes.Length} spikes added under Starter_Chest");
+            return Log.ToString();
+        }
+
+        /// <summary>
+        /// A six-sided cone, one unit tall and one unit across, with its base at the origin.
+        /// </summary>
+        private static Mesh GetSpikeMesh()
+        {
+            EnsureFolder(MeshesFolder);
+            var path = $"{MeshesFolder}/Spike.asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh != null) return mesh;
+
+            const int sides = 6;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            var tip = Vector3.up;
+
+            for (var i = 0; i < sides; i++)
+            {
+                var a = GetConeBasePoint(i, sides);
+                var b = GetConeBasePoint(i + 1, sides);
+
+                //Each face has its own vertices so the cone is flat shaded.
+                vertices.AddRange(new[] { tip, b, a });
+                triangles.AddRange(new[] { vertices.Count - 3, vertices.Count - 2, vertices.Count - 1 });
+
+                vertices.AddRange(new[] { Vector3.zero, a, b });
+                triangles.AddRange(new[] { vertices.Count - 3, vertices.Count - 2, vertices.Count - 1 });
+            }
+
+            mesh = new Mesh { name = "Spike" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        private static Vector3 GetConeBasePoint(int index, int sides)
+        {
+            var angle = index * Mathf.PI * 2f / sides;
+            return new Vector3(Mathf.Cos(angle) * 0.5f, 0f, Mathf.Sin(angle) * 0.5f);
         }
 
         #endregion

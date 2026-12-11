@@ -45,7 +45,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   RotationSpeed: 1
-  MaxVAngle: 85
+  MaxVAngle: 25
   MinVAngle: 15
   RotateWithCharacterParent: 0
   StartDistance: 5
