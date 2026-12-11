@@ -1340,6 +1340,75 @@ namespace EditorTools
 
         #endregion
 
+        #region Fast child streamer
+
+        private const string FastChildAvatarPath = "Assets/Prefabs/NPCs/Child Animators/Child Animator Fast Variant.prefab";
+        private const string StreamerName = "Speed Streamer";
+
+        /// <summary>
+        /// A short, faint trail from the Fast child's back, so it reads differently from the Base
+        /// child at a glance. It only shows while the child is moving.
+        /// </summary>
+        public static string SetUpFastChildStreamer()
+        {
+            Log.Clear();
+            var root = PrefabUtility.LoadPrefabContents(FastChildAvatarPath);
+            var chest = root.GetComponentsInChildren<Transform>(true).First(t => t.name == "Starter_Chest");
+
+            foreach (var old in chest.Cast<Transform>().Where(t => t.name == StreamerName).ToList())
+                UnityEngine.Object.DestroyImmediate(old.gameObject);
+
+            var streamer = new GameObject(StreamerName) { layer = chest.gameObject.layer };
+            streamer.transform.SetParent(chest, false);
+            //Between the shoulder blades, in the avatar's own space (+Z forward).
+            streamer.transform.position = root.transform.TransformPoint(new Vector3(0f, 1.3f, -0.2f));
+
+            var trail = streamer.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = GetStreamerMaterial();
+            trail.time = 0.18f;
+            trail.minVertexDistance = 0.08f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 0.18f), new Keyframe(1f, 0f));
+            trail.colorGradient = new Gradient
+            {
+                colorKeys = new[] { new GradientColorKey(new Color(0.85f, 0.95f, 1f), 0f), new GradientColorKey(Color.white, 1f) },
+                alphaKeys = new[] { new GradientAlphaKey(0.25f, 0f), new GradientAlphaKey(0f, 1f) }
+            };
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            trail.numCapVertices = 2;
+
+            PrefabUtility.SaveAsPrefabAsset(root, FastChildAvatarPath);
+            PrefabUtility.UnloadPrefabContents(root);
+            AssetDatabase.SaveAssets();
+            Log.AppendLine("Fast child: speed streamer added under Starter_Chest");
+            return Log.ToString();
+        }
+
+        /// <summary>
+        /// Unlit and alpha blended, tinted by the trail's vertex colors.
+        /// </summary>
+        private static Material GetStreamerMaterial()
+        {
+            EnsureFolder(MaterialsFolder);
+            var path = $"{MaterialsFolder}/Speed Streamer.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null) return material;
+
+            material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetColor("_BaseColor", Color.white);
+            material.renderQueue = (int)RenderQueue.Transparent;
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        #endregion
+
         #region Large child spikes
 
         private const string MeshesFolder = "Assets/Art/Meshes/Generated";

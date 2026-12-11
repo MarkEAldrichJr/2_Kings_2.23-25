@@ -50,15 +50,21 @@ namespace Systems
             }
         }
 
+        /// <summary>
+        /// Children follow what they are doing, not their animation: chasing and fleeing share the
+        /// run animation, so going by the animation, a child chasing Elisha never screamed when it
+        /// turned to flee. Only one that had been mocking him did.
+        /// </summary>
         private void HandleChildSounds(ref SystemState state)
         {
-            foreach (var (audioRef, animationState, entity) in SystemAPI
-                         .Query<RefRO<AudioRefComponent>, RefRO<AnimationStateComp>>()
+            foreach (var (audioRef, sound, entity) in SystemAPI
+                         .Query<RefRO<AudioRefComponent>, RefRW<ChildSoundState>>()
                          .WithAll<ChildTag>()
                          .WithEntityAccess())
             {
-                if (!animationState.ValueRO.HasChangedThisFrame) continue;
-                
+                //A knocked down child is a ragdoll: keep quiet until it gets up.
+                if (SystemAPI.IsComponentEnabled<KnockedDown>(entity)) continue;
+
                 var soundClipType = SoundClipEnum.Run;
                 if (SystemAPI.IsComponentEnabled<AttackFlag>(entity))
                     soundClipType = SoundClipEnum.Attack;
@@ -68,7 +74,10 @@ namespace Systems
                     soundClipType = SoundClipEnum.Run;
                 else if (SystemAPI.IsComponentEnabled<SneakFlag>(entity))
                     soundClipType = SoundClipEnum.Walk;
-                
+
+                if (sound.ValueRO.HasPlayed && sound.ValueRO.Last == soundClipType) continue;
+                sound.ValueRW.HasPlayed = true;
+                sound.ValueRW.Last = soundClipType;
                 audioRef.ValueRO.AudioControllerGo.Value.SetAudioState(soundClipType);
             }
         }
@@ -90,5 +99,12 @@ namespace Systems
                 audioRef.ValueRO.AudioControllerGo.Value.SetAudioState(soundClip);
             }
         }
+    }
+
+    /// <summary>The last sound a child's behavior asked for, so each change plays once.</summary>
+    public struct ChildSoundState : IComponentData
+    {
+        public SoundClipEnum Last;
+        public bool HasPlayed;
     }
 }

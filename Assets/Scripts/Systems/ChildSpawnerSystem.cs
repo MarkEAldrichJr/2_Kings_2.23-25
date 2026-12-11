@@ -16,6 +16,7 @@ namespace Systems
         private const float MaxFrameTimeToSpawn = 1f / 30f;
 
         private EntityQuery _elishaQuery;
+        private EntityQuery _playerQuery;
         private Random _random;
 
         //Not Burst compiled: the random seed comes from the system clock.
@@ -31,6 +32,7 @@ namespace Systems
                 .WithAll<FollowTrail, LocalTransform>()
                 .WithNone<RequirePlayerTag>();
             _elishaQuery = state.GetEntityQuery(elishaBuilder);
+            _playerQuery = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<PlayerScore>());
             state.RequireForUpdate(_elishaQuery);
         }
 
@@ -50,7 +52,10 @@ namespace Systems
                 current.ValueRO.TimeToSpawnNext * settings.SpawnTimerRateChange,
                 (double)settings.MinSpawnTime);
             current.ValueRW.TimeToSpawnNext = timeToSpawnNext;
-            current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext / math.max(current.ValueRO.SpawnRateMultiplier, 0.01f);
+            //More players and the halfway boost both shorten the wait, without changing the ramp itself.
+            var rateMultiplier = math.max(current.ValueRO.SpawnRateMultiplier, 0.01f) *
+                                 settings.GetPlayerSpawnMultiplier(_playerQuery.CalculateEntityCount());
+            current.ValueRW.SpawnFrame = currentTime + timeToSpawnNext / rateMultiplier;
 
             var elishaPos = _elishaQuery.GetSingleton<LocalTransform>().Position;
             if (!NavMeshUtility.TryGetRandomPoint(ref _random, elishaPos,

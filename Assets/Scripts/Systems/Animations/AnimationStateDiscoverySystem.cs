@@ -72,7 +72,8 @@ namespace Systems.Animations
                 var isJumpAfterAttack = newState == AnimationStateEnum.Jump && IsAttackState(currentState);
                 
                 animationState.ValueRW.Value = newState;
-                animationState.ValueRW.HasChangedThisFrame = newState != currentState && !isJumpAfterAttack;
+                //|= keeps a change AnimationSystem hasn't pushed yet, e.g. one made before the avatar existed.
+                animationState.ValueRW.HasChangedThisFrame |= newState != currentState && !isJumpAfterAttack;
             }
         }
 
@@ -102,7 +103,9 @@ namespace Systems.Animations
                     animState.ValueRW.Value = AnimationStateEnum.Walk;
                 }
 
-                animState.ValueRW.HasChangedThisFrame = animState.ValueRO.Value != currentState;
+                //|= keeps a change AnimationSystem hasn't pushed yet. Elisha can start walking before
+                //his avatar exists (a quick join or Try again), and he used to slide in his idle pose.
+                animState.ValueRW.HasChangedThisFrame |= animState.ValueRO.Value != currentState;
             }
         }
 

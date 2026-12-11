@@ -29,28 +29,18 @@ namespace Systems.Elisha
         {
             var gameOver = false;
             var deltaTime = SystemAPI.Time.DeltaTime;
-            var isBeingMocked = !_mockingChildrenQuery.IsEmpty;
+            var mockingChildren = _mockingChildrenQuery.CalculateEntityCount();
 
-            foreach (var (faith, damage) in SystemAPI
-                         .Query<RefRW<ElishaFaith>, DynamicBuffer<FaithDamageElement>>())
+            foreach (var faith in SystemAPI.Query<RefRW<ElishaFaith>>())
             {
-                faith.ValueRW.TimeSinceLastDamage += deltaTime;
-                var totalDamage = 0f;
+                //Mocking only drains, and only no mocking recovers.
+                var percentPerSecond = mockingChildren > 0
+                    ? -GetDrainPercentPerSecond(faith.ValueRO, mockingChildren)
+                    : GetRegenPercentPerSecond(faith.ValueRO);
 
-                if (damage.Length > 0)
-                {
-                    faith.ValueRW.TimeSinceLastDamage = 0f;
-                    for (var i = 0; i < damage.Length; i++)
-                        totalDamage += damage[i].Damage;
-                    damage.Clear();
-                }
+                faith.ValueRW.TimeSinceLastDamage = mockingChildren > 0 ? 0f : faith.ValueRO.TimeSinceLastDamage + deltaTime;
 
-                var newFaith = faith.ValueRO.CurrentFaith - totalDamage;
-
-                //No regen while children are mocking Elisha, so faith only falls with their hits.
-                if (!isBeingMocked)
-                    newFaith += GetRegenPerSecond(faith.ValueRO) * deltaTime;
-
+                var newFaith = faith.ValueRO.CurrentFaith + faith.ValueRO.FaithMax * percentPerSecond / 100f * deltaTime;
                 faith.ValueRW.CurrentFaith = math.clamp(newFaith, -1f, faith.ValueRO.FaithMax);
 
                 if (faith.ValueRO.CurrentFaith < 0f)
@@ -67,13 +57,20 @@ namespace Systems.Elisha
         }
 
         /// <summary>
-        /// Regen scales with how full the faith bar is: the full FaithRegen rate at max faith,
-        /// down to a crawl when it's almost empty.
+        /// Each mocking child drains a share of the bar per second, up to a ceiling.
         /// </summary>
-        private static float GetRegenPerSecond(in ElishaFaith faith)
+        private static float GetDrainPercentPerSecond(in ElishaFaith faith, int mockingChildren)
         {
-            var faithRatio = math.saturate(faith.CurrentFaith / faith.FaithMax);
-            return faithRatio * faith.FaithRegen;
+            return math.min(mockingChildren * faith.DrainPercentPerChild, faith.MaxDrainPercentPerSecond);
+        }
+
+        /// <summary>
+        /// Faith comes back faster while the bar is more than HighFaithThreshold full.
+        /// </summary>
+        private static float GetRegenPercentPerSecond(in ElishaFaith faith)
+        {
+            var faithRatio = faith.CurrentFaith / faith.FaithMax;
+            return faithRatio > faith.HighFaithThreshold ? faith.HighFaithRegenPercentPerSecond : faith.RegenPercentPerSecond;
         }
     }
 

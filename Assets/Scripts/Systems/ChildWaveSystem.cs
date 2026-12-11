@@ -13,10 +13,11 @@ using Random = Unity.Mathematics.Random;
 namespace Systems
 {
     /// <summary>
-    /// Spawns the milestone waves. FollowTrailSystem queues the halfway and three-quarter waves;
-    /// this system queues the final wave when the last barrier before the gate is destroyed.
-    /// Queued children appear a few per frame, at random spots 20–50 m ahead of Elisha along
-    /// the trail, so a big wave doesn't stall a single frame.
+    /// Spawns the milestone waves. FollowTrailSystem queues the halfway and three-quarter waves,
+    /// which appear at random spots 20–50 m ahead of Elisha along the trail. This system queues
+    /// the final wave when the last barrier before the gate is destroyed; it pours out of the
+    /// city from behind the gate. Queued children appear a few per frame, so a big wave doesn't
+    /// stall a single frame. Every wave grows with the number of players.
     /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial struct ChildWaveSystem : ISystem
@@ -28,9 +29,13 @@ namespace Systems
         private const float SpreadFromTrail = 9f;
         private const float NavMeshSampleRadius = 6f;
         private const int MaxPlacementAttempts = 8;
+        //The final wave appears this far behind the gate, in meters.
+        private const float MinDistanceBehindGate = 6f;
+        private const float MaxDistanceBehindGate = 22f;
 
         private EntityQuery _elishaQuery;
         private EntityQuery _barrierQuery;
+        private EntityQuery _playerQuery;
         private Random _random;
 
         //Not Burst compiled: the random seed comes from the system clock, and NavMesh is managed.
@@ -42,6 +47,7 @@ namespace Systems
                 .WithAll<FollowTrail, TrailMilestones, LocalTransform>());
             _barrierQuery = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<Barrier, LocalToWorld>());
+            _playerQuery = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<PlayerScore>());
 
             state.RequireForUpdate<ChildWaveState>();
             state.RequireForUpdate<DifficultySettings>();
@@ -66,13 +72,14 @@ namespace Systems
                 (!SystemAPI.Exists(waves.LastBarrier) || SystemAPI.HasComponent<KillTag>(waves.LastBarrier)))
             {
                 waves.HasSentFinalWave = true;
-                waves.Pending += settings.FinalWave;
+                var multiplier = settings.GetPlayerSpawnMultiplier(_playerQuery.CalculateEntityCount());
+                waves.PendingFromGate += settings.FinalWave.Scaled(multiplier);
             }
 
             //Only spawn once the run has started: before that Elisha is waiting for a player.
             var hasStarted = !SystemAPI.HasComponent<RequirePlayerTag>(elisha) &&
                              !SystemAPI.HasComponent<FollowTrailStartTag>(elisha);
-            var toSpawn = hasStarted ? math.min(waves.Pending.Total, MaxSpawnsPerFrame) : 0;
+            var toSpawn = hasStarted ? math.min(waves.Pending.Total + waves.PendingFromGate.Total, MaxSpawnsPerFrame) : 0;
 
             var prefabs = SystemAPI.GetSingleton<EntityPrefabComponent>();
             var elishaPosition = SystemAPI.GetComponent<LocalTransform>(elisha).Position;
@@ -81,10 +88,19 @@ namespace Systems
 
             for (var i = 0; i < toSpawn; i++)
             {
-                var prefab = TakeNextChild(ref waves.Pending, prefabs);
-                if (TryGetSpotAhead(ref state, elishaPosition, target, milestones.LastPoint,
-                        settings.WaveDistanceAhead, out var position))
-                    spawns.Add((prefab, position));
+                if (waves.PendingFromGate.Total > 0)
+                {
+                    var prefab = TakeNextChild(ref waves.PendingFromGate, prefabs);
+                    if (TryGetSpotBehindGate(ref state, milestones, out var position))
+                        spawns.Add((prefab, position));
+                }
+                else
+                {
+                    var prefab = TakeNextChild(ref waves.Pending, prefabs);
+                    if (TryGetSpotAhead(ref state, elishaPosition, target, milestones.LastPoint,
+                            settings.WaveDistanceAhead, out var position))
+                        spawns.Add((prefab, position));
+                }
             }
 
             SystemAPI.SetSingleton(waves);
@@ -134,6 +150,35 @@ namespace Systems
             }
 
             spot = default;
+            return false;
+        }
+
+        /// <summary>
+        /// A NavMesh spot inside the city: behind the gate, on the side away from the trail.
+        /// </summary>
+        private bool TryGetSpotBehindGate(ref SystemState state, in TrailMilestones milestones, out float3 spot)
+        {
+            spot = default;
+            if (!SystemAPI.Exists(milestones.LastPoint) || !SystemAPI.Exists(milestones.PointBeforeLast)) return false;
+
+            var gate = SystemAPI.GetComponent<LocalToWorld>(milestones.LastPoint).Position;
+            var approach = SystemAPI.GetComponent<LocalToWorld>(milestones.PointBeforeLast).Position;
+            var intoCity = math.normalizesafe(new float3(gate.x - approach.x, 0f, gate.z - approach.z), math.forward());
+            var across = new float3(intoCity.z, 0f, -intoCity.x);
+
+            for (var attempt = 0; attempt < MaxPlacementAttempts; attempt++)
+            {
+                var candidate = gate +
+                                intoCity * _random.NextFloat(MinDistanceBehindGate, MaxDistanceBehindGate) +
+                                across * _random.NextFloat(-SpreadFromTrail, SpreadFromTrail);
+                if (!NavMesh.SamplePosition(candidate, out var hit, NavMeshSampleRadius, NavMesh.AllAreas)) continue;
+
+                //Snapping back onto the trail side would defeat the point, so keep only spots behind the gate.
+                if (math.dot((float3)hit.position - gate, intoCity) < 1f) continue;
+                spot = hit.position;
+                return true;
+            }
+
             return false;
         }
 

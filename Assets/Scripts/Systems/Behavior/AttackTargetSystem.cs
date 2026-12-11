@@ -1,5 +1,4 @@
-﻿using Component;
-using Component.NPCs;
+﻿using Component.NPCs;
 using ProjectDawn.Navigation;
 using Unity.Burst;
 using Unity.Collections;
@@ -12,8 +11,6 @@ namespace Systems.Behavior
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
-            state.RequireForUpdate<ElishaFaith>();
-
             var builder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<AgentBody, AttackFlag>();
             state.RequireForUpdate(state.GetEntityQuery(builder));
@@ -22,28 +19,9 @@ namespace Systems.Behavior
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var damageBuffer = SystemAPI.GetSingletonBuffer<FaithDamageElement>();
-            
-            foreach (var (body, attack) in SystemAPI
-                         .Query<RefRW<AgentBody>, RefRW<AttackFlag>>())
-            {
+            //A mocking child stands still. FaithSystem drains faith for every child in this state.
+            foreach (var body in SystemAPI.Query<RefRW<AgentBody>>().WithAll<AttackFlag>())
                 body.ValueRW.IsStopped = true;
-                if (attack.ValueRO.TimeSinceLastAttack > attack.ValueRO.TimeBetweenAttacks)
-                {
-                    damageBuffer.Add(new FaithDamageElement
-                    {
-                        Damage = attack.ValueRO.AttackDamage
-                    });
-                    attack.ValueRW.TimeSinceLastAttack = 0f;
-                }
-            }
-            var deltaTime = SystemAPI.Time.DeltaTime;
-            foreach (var attack in SystemAPI
-                         .Query<RefRW<AttackFlag>>()
-                         .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState))
-            {
-                attack.ValueRW.TimeSinceLastAttack += deltaTime;
-            }
         }
     }
 }

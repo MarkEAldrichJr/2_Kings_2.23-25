@@ -23,6 +23,7 @@ namespace Systems.Elisha
 
         private EntityQuery _followTrailQuery;
         private EntityQuery _walkPointQuery;
+        private EntityQuery _playerQuery;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -35,6 +36,7 @@ namespace Systems.Elisha
             var walkPointBuilder = new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<WalkingPoint, LocalToWorld>();
             _walkPointQuery = state.GetEntityQuery(walkPointBuilder);
+            _playerQuery = state.GetEntityQuery(new EntityQueryBuilder(Allocator.Temp).WithAll<PlayerScore>());
 
             state.RequireForUpdate(_followTrailQuery);
             state.RequireForUpdate(_walkPointQuery);
@@ -106,11 +108,15 @@ namespace Systems.Elisha
 
         /// <summary>
         /// ChildWaveSystem spawns the queued children ahead of Elisha over the next few frames.
+        /// The wave grows with the number of players.
         /// </summary>
         private void QueueWave(ref SystemState state, in ChildWave wave)
         {
-            if (SystemAPI.TryGetSingletonRW<ChildWaveState>(out var waves))
-                waves.ValueRW.Pending += wave;
+            if (!SystemAPI.TryGetSingleton<DifficultySettings>(out var settings)) return;
+            if (!SystemAPI.TryGetSingletonRW<ChildWaveState>(out var waves)) return;
+
+            var multiplier = settings.GetPlayerSpawnMultiplier(_playerQuery.CalculateEntityCount());
+            waves.ValueRW.Pending += wave.Scaled(multiplier);
         }
 
         /// <summary>

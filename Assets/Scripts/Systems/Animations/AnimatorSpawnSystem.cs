@@ -45,6 +45,15 @@ namespace Systems.Animations
                 {
                     AudioControllerGo = newBody.GetComponent<AnimatorAudioController>()
                 });
+
+                //The new avatar starts in its default pose. Push the entity's current state to it,
+                //in case that state was decided before the avatar existed.
+                if (_entityManager.HasComponent<AnimationStateComp>(entities[i]))
+                {
+                    var animationState = _entityManager.GetComponentData<AnimationStateComp>(entities[i]);
+                    animationState.HasChangedThisFrame = true;
+                    _entityManager.SetComponentData(entities[i], animationState);
+                }
             }
             
             _entityManager.RemoveComponent<AnimationGameObjectPrefab>(_entityQuery);
