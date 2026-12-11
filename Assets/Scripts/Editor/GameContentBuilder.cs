@@ -741,6 +741,9 @@ namespace EditorTools
         #region Menu and victory scenes
 
         private const string BearModelPath = "Assets/Imported/Blink/Art/Animals/Stylized/Bear/Bear_Prefabs/Bear_4.prefab";
+        private const string PlayerBearPath = "Assets/Prefabs/Player/Bear.prefab";
+        private const string HaloMaterialPath = "Assets/Art/Materials/Halo Gold.mat";
+        private const string MenuBearName = "Menu Bear";
         private const string FontsFolder = "Assets/Art/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/";
 
         //The menu and victory screens use the shared UI style.
@@ -897,7 +900,7 @@ namespace EditorTools
             }
 
             var bear = (GameObject)PrefabUtility.InstantiatePrefab(model);
-            bear.name = "Menu Bear";
+            bear.name = MenuBearName;
             bear.transform.SetPositionAndRotation(new Vector3(3.1f, -1.35f, 6.2f), Quaternion.Euler(0f, 215f, 0f));
             bear.transform.localScale = Vector3.one * 1.25f;
             var animator = bear.GetComponentInChildren<Animator>();
@@ -906,6 +909,37 @@ namespace EditorTools
                 animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(BearAnimatorPath);
                 animator.applyRootMotion = false;
             }
+
+            CopyHaloToMenuBear(bear);
+        }
+
+        /// <summary>
+        /// Gives the menu bear the same halo as the bear in the game: a copy of the halo object on
+        /// the player bear's head bone, placed on the same bone with the same local transform.
+        /// Run on its own (with the menu scene open) to add or refresh the halo without rebuilding the menu.
+        /// </summary>
+        public static string CopyHaloToMenuBear(GameObject menuBear = null)
+        {
+            if (menuBear == null) menuBear = GameObject.Find(MenuBearName);
+            if (menuBear == null) return "No menu bear in the open scenes";
+
+            var playerBear = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerBearPath);
+            var haloMaterial = AssetDatabase.LoadAssetAtPath<Material>(HaloMaterialPath);
+            var halo = playerBear.GetComponentsInChildren<MeshRenderer>(true)
+                .FirstOrDefault(r => r.sharedMaterials.Contains(haloMaterial));
+            if (halo == null) return $"No renderer using {HaloMaterialPath} on {PlayerBearPath}";
+
+            var boneName = halo.transform.parent.name;
+            var bone = menuBear.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == boneName);
+            if (bone == null) return $"The menu bear has no {boneName} bone";
+
+            var old = bone.Find("Halo");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+
+            var copy = UnityEngine.Object.Instantiate(halo.gameObject, bone, false);
+            copy.name = "Halo";
+            copy.layer = bone.gameObject.layer;
+            return $"Halo copied onto {menuBear.name}/{boneName}";
         }
 
         private static void BuildVictoryScene()
