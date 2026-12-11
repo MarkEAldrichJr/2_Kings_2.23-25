@@ -1,6 +1,5 @@
 using System;
 using Authoring;
-using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -68,13 +67,13 @@ namespace Mono
                 SoundClipEnum.Walk => walkAudio,
                 _ => throw new ArgumentOutOfRangeException(nameof(state), state, null)
             };
-            if (gameObject.CompareTag("Player") && state == SoundClipEnum.Attack)
+            //The bear's attack sound plays out in full before anything else can cut it off.
+            if (gameObject.CompareTag("Player"))
             {
-                _attackTimer = _attackTimerMax;
-                PlayAudio(_audioState);
+                if (state == SoundClipEnum.Attack) _attackTimer = _attackTimerMax;
+                else if (_attackTimer > 0) return;
             }
-            
-            if (gameObject.CompareTag("Player") && _attackTimer > 0) return;
+
             PlayAudio(_audioState);
         }
         
@@ -106,10 +105,8 @@ namespace Mono
         }
     }
 
-    [BurstCompile]
     public static class GetShortDistance
     {
-        [BurstCompile]
         public static float GetShortestDistance(ref EntityQuery query, in float3 position)
         {
             var bears =  query.ToComponentDataArray<LocalTransform>(Allocator.Temp);

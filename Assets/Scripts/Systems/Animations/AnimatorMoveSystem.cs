@@ -21,6 +21,8 @@ namespace Systems.Animations
                          .WithNone<KnockedDown>())
             {
                 var goTransform = animator.ValueRO.TransGo;
+                //The avatar can be destroyed before its entity, for example when its scene unloads.
+                if (!goTransform.Value) continue;
 
                 goTransform.Value.position = trans.ValueRO.Position;
                 goTransform.Value.rotation = trans.ValueRO.Rotation;

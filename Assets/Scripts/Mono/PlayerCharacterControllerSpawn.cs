@@ -16,25 +16,31 @@ namespace Mono
         
         private PlayerReferenceStorage _refStorage;
         private EntityManager _entityManager;
+        private EntityQuery _prefabQuery;
 
         private void Awake() => _refStorage = GetComponent<PlayerReferenceStorage>();
 
-        /// <summary>
-        /// Spawn in the three major Character Controller entities, and
-        /// populate the relevant references.
-        /// </summary>
         private void Start()
         {
             _entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
-            var entityQuery = _entityManager.CreateEntityQuery(
+            _prefabQuery = _entityManager.CreateEntityQuery(
                 new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<EntityPrefabComponent>());
-            
-            if (entityQuery.TryGetSingleton<EntityPrefabComponent>(out var prefabs))
-            {
-                SpawnCharacterControllerEntities(prefabs);
-                MatchCharacterToAnimatorSpawn();
-            }
+        }
+
+        /// <summary>
+        /// Spawn in the three major Character Controller entities, and populate the relevant
+        /// references. A player who joins while the entities subscene is still loading waits
+        /// here for it, instead of being left without a bear.
+        /// </summary>
+        private void Update()
+        {
+            if (!_prefabQuery.TryGetSingleton<EntityPrefabComponent>(out var prefabs)) return;
+
+            SpawnCharacterControllerEntities(prefabs);
+            MatchCharacterToAnimatorSpawn();
+            _prefabQuery.Dispose();
+            enabled = false;
         }
 
         private void SpawnCharacterControllerEntities(EntityPrefabComponent prefabs)
@@ -83,9 +89,9 @@ namespace Mono
         
         private static NativeArray<Entity> GetPlayerSpawnEntities(EntityManager entityManager)
         {
-            var query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
+            using var query = entityManager.CreateEntityQuery(new EntityQueryBuilder(Allocator.Temp)
                             .WithAll<PlayerSpawnTag>());
-            
+
             return query.ToEntityArray(Allocator.Temp);
         }
     }

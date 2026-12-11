@@ -47,7 +47,7 @@ namespace Systems.Elisha
 
             foreach (var (trail, trans, body, entity) in SystemAPI
                          .Query<RefRW<FollowTrail>, RefRO<LocalTransform>, RefRW<AgentBody>>()
-                         .WithNone<RequirePlayerTag>()
+                         .WithNone<RequirePlayerTag, FollowTrailStartTag>()
                          .WithEntityAccess())
             {
                 var targetPos =  state.EntityManager.GetComponentData<LocalToWorld>(trail.ValueRO.Target).Position;
