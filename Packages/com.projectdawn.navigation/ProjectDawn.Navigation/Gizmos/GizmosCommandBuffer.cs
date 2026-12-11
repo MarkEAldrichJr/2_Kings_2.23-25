@@ -58,7 +58,7 @@ namespace ProjectDawn.Navigation
                         break;
                     case CommandType.Line:
                         UnityEditor.Handles.color = reader.Read<Color>();
-                        UnityEditor.Handles.zTest = UnityEngine.Rendering.CompareFunction.Disabled;
+                        UnityEditor.Handles.zTest = reader.Read<bool>() ? UnityEngine.Rendering.CompareFunction.LessEqual : UnityEngine.Rendering.CompareFunction.Disabled;
                         UnityEditor.Handles.DrawLine(reader.Read<Vector3>(), reader.Read<Vector3>());
                         break;
                     case CommandType.Arrow:
@@ -201,11 +201,12 @@ namespace ProjectDawn.Navigation
         }
 
         [Conditional("UNITY_EDITOR")]
-        public void DrawLine(float3 from, float3 to, Color color)
+        public void DrawLine(float3 from, float3 to, Color color, bool zTest = false)
         {
 #if UNITY_EDITOR
             Write(CommandType.Line);
             Write(color);
+            Write(zTest);
             Write(from);
             Write(to);
             WriteEnd();
@@ -235,6 +236,22 @@ namespace ProjectDawn.Navigation
             Write(vertices.Length);
             m_Commands.AddRange(vertices.GetUnsafePtr(), sizeof(float3) * vertices.Length);
             WriteEnd();
+#endif
+        }
+
+        [Conditional("UNITY_EDITOR")]
+        public void DrawAAConvexPolygon(Span<float3> vertices, Color color, bool zTest = false)
+        {
+#if UNITY_EDITOR
+            fixed (float3* ptr = vertices)
+            {
+                Write(CommandType.AAConvexPolygon);
+                Write(color);
+                Write(zTest);
+                Write(vertices.Length);
+                m_Commands.AddRange(ptr, sizeof(float3) * vertices.Length);
+                WriteEnd();
+            }
 #endif
         }
 

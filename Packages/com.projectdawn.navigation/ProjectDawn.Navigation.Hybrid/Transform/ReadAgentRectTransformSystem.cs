@@ -1,3 +1,4 @@
+#if !UNITY_6000_6_OR_NEWER
 using Unity.Entities;
 using Unity.Transforms;
 using Unity.Burst;
@@ -14,6 +15,7 @@ namespace ProjectDawn.Navigation.Hybrid
     [UpdateAfter(typeof(FixedStepSimulationSystemGroup))]
     public partial struct ReadAgentRectTransformSystem : ISystem
     {
+
         EntityQuery m_Query;
         ComponentLookup<LocalTransform> m_TransformLookup;
         RectTransformAccessArray m_RectTransformAccessArray;
@@ -64,3 +66,4 @@ namespace ProjectDawn.Navigation.Hybrid
         }
     }
 }
+#endif

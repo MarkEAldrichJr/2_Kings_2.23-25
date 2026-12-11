@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Scenes;
 using Unity.Transforms;
@@ -6,15 +7,15 @@ using static Unity.Entities.SystemAPI;
 
 namespace ProjectDawn.Navigation
 {
-    public class NavMeshDataInstances : IComponentData, System.IDisposable
+    public struct NavMeshDataInstances : IComponentData, System.IDisposable
     {
-        public List<UnityEngine.AI.NavMeshDataInstance> Instances = new();
+        public NativeList<UnityEngine.AI.NavMeshDataInstance> Instances;
 
         public void Dispose()
         {
             foreach (var instance in Instances)
                 instance.Remove();
-            Instances.Clear();
+            Instances.Dispose();
         }
     }
 
@@ -24,13 +25,19 @@ namespace ProjectDawn.Navigation
     {
         void ISystem.OnCreate(ref Unity.Entities.SystemState state)
         {
-            state.EntityManager.CreateSingleton(new NavMeshDataInstances());
+            state.EntityManager.CreateSingleton(new NavMeshDataInstances { Instances = new(Allocator.Persistent) });
             state.RequireForUpdate<NavMeshDataInstances>();
+        }
+
+        void ISystem.OnDestroy(ref Unity.Entities.SystemState state)
+        {
+            var database = GetSingleton<NavMeshDataInstances>();
+            database.Dispose();
         }
 
         void ISystem.OnUpdate(ref Unity.Entities.SystemState state)
         {
-            var database = ManagedAPI.GetSingleton<NavMeshDataInstances>();
+            var database = GetSingleton<NavMeshDataInstances>();
 
             // TODO: In case navmesh surfaces changes we need to wait for query to finish
             GetSingletonRW<NavMeshQuerySystem.Singleton>();
@@ -50,7 +57,14 @@ namespace ProjectDawn.Navigation
                 Query<NavMeshDataInstance>().WithNone<NavMeshData>().WithEntityAccess())
             {
                 instance.Value.Remove();
-                database.Instances.Remove(instance.Value);
+                for (int i = 0; i < database.Instances.Length; ++i)
+                {
+                    if (database.Instances[i].owner == instance.Value.owner)
+                    {
+                        database.Instances.RemoveAtSwapBack(i);
+                        break;
+                    }
+                }
                 ecb.RemoveComponent<NavMeshDataInstance>(entity);
             };
             ecb.Playback(state.EntityManager);

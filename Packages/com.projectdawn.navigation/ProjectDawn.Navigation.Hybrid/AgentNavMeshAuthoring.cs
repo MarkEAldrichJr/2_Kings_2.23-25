@@ -7,7 +7,11 @@ using ProjectDawn.Entities;
 
 namespace ProjectDawn.Navigation.Hybrid
 {
-    public interface INavMeshWallProvider { }
+    public interface INavMeshWallProvider
+    {
+        public void AddComponents(EntityManager entityManager, Entity entity, float radius);
+        public void RemoveComponents(EntityManager entityManager, Entity entity);
+    }
 
     /// <summary>
     /// Agent uses NavMesh for pathfinding.
@@ -206,6 +210,18 @@ namespace ProjectDawn.Navigation.Hybrid
             if (world == null)
                 return;
             world.EntityManager.SetComponentEnabled<NavMeshPath>(m_Entity, false);
+        }
+
+        void INavMeshWallProvider.AddComponents(EntityManager entityManager, Entity entity, float radius)
+        {
+            entityManager.AddComponentData(entity, new NavMeshBoundary { Radius = radius + 1 });
+            entityManager.AddBuffer<NavMeshWall>(entity);
+        }
+
+        void INavMeshWallProvider.RemoveComponents(EntityManager entityManager, Entity entity)
+        {
+            entityManager.RemoveComponent<NavMeshBoundary>(entity);
+            entityManager.RemoveComponent<NavMeshWall>(entity);
         }
     }
 

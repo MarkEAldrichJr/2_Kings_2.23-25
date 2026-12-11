@@ -2,9 +2,9 @@ using Unity.Entities;
 
 namespace ProjectDawn.Navigation
 {
-    public struct NavMeshData : ISharedComponentData, System.IEquatable<NavMeshData>
+    public struct NavMeshData : IComponentData, System.IEquatable<NavMeshData>
     {
-        public UnityEngine.AI.NavMeshData Value;
+        public UnityObjectRef<UnityEngine.AI.NavMeshData> Value;
 
         public bool Equals(NavMeshData other) => Value == other.Value;
 

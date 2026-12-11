@@ -18,7 +18,12 @@ namespace ProjectDawn.Navigation.Hybrid
             var manager = world.EntityManager;
 
             m_Entity = manager.CreateEntity();
+#if UNITY_6000_6_OR_NEWER
+#elif UNITY_6000_5_OR_NEWER
             manager.AddComponentData(m_Entity, new EntityGuid(gameObject.GetEntityId(), EntityId.None, 0, 0));
+#else
+            manager.AddComponentData(m_Entity, new EntityGuid(gameObject.GetInstanceID(), 0, 0, 0));
+#endif
             manager.SetName(m_Entity, name);
 
             return m_Entity;

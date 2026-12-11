@@ -1,3 +1,4 @@
+#if !UNITY_6000_6_OR_NEWER
 using System;
 using Unity.Entities;
 using UnityEngine;
@@ -36,3 +37,4 @@ namespace ProjectDawn.Navigation.Hybrid
         }
     }
 }
+#endif

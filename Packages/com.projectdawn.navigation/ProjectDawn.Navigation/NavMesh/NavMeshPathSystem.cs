@@ -77,6 +77,12 @@ namespace ProjectDawn.Navigation
                                 // Release query so it could be reused
                                 NavMesh.DestroyQuery(path.QueryHandle);
                                 path.QueryHandle = NavMeshQueryHandle.Null;
+
+                                // In case location polygon changed, we need to progress path so funnel would work correctly
+                                var location = NavMesh.MapLocation(transform.Position, path.MappingExtent, path.AgentTypeId, path.AreaMask);
+                                    NavMesh.ProgressPath(ref nodes, path.Location.polygon, location.polygon);
+                                path.Location = location;
+
                                 break;
 
                             case NavMeshQueryStatus.Failed:

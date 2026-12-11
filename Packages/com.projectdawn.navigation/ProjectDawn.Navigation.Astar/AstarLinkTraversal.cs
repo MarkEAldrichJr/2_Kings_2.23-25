@@ -2,6 +2,7 @@
 using Pathfinding.ECS;
 using Pathfinding;
 using Unity.Mathematics;
+using Unity.Entities;
 
 namespace ProjectDawn.Navigation.Astar
 {
@@ -14,6 +15,8 @@ namespace ProjectDawn.Navigation.Astar
         StateMachine,
         Custom,
     }
+
+    public struct AstarLinkTraversalStateMachineTag : IComponentData { }
 
     public class AstarLinkTraversalStateMachine : ManagedAgentOffMeshLinkTraversal
     {

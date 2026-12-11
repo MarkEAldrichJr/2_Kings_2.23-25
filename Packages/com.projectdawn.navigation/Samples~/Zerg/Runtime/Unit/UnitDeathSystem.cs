@@ -16,12 +16,21 @@ namespace ProjectDawn.Navigation.Sample.Zerg
             {
                 ecb.DestroyEntity(entity);
 
+#if UNITY_6000_6_OR_NEWER
+                if (SystemAPI.HasComponent<UnitGameObject>(entity))
+                {
+                    var behaviour = SystemAPI.GetComponent<UnitGameObject>(entity);
+                    GameObjectsToDestroy.Add(behaviour.Value);
+                }
+#else
                 if (ManagedAPI.HasComponent<Transform>(entity))
                 {
                     var behaviour = ManagedAPI.GetComponent<Transform>(entity);
                     GameObjectsToDestroy.Add(behaviour.gameObject);
                 }
+#endif
             }
+
 
             if (GameObjectsToDestroy.Count > 0)
             {

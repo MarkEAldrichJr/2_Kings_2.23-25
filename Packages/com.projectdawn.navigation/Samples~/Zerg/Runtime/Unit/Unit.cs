@@ -16,6 +16,11 @@ namespace ProjectDawn.Navigation.Sample.Zerg
         public PlayerId Owner;
     }
 
+    public struct UnitGameObject : IComponentData
+    {
+        public UnityObjectRef<GameObject> Value;
+    }
+
     public enum UnitBrainState
     {
         Idle,
@@ -59,6 +64,7 @@ namespace ProjectDawn.Navigation.Sample.Zerg
 
     public struct UnitAnimator : IComponentData
     {
+        public UnityObjectRef<Animator> Animator;
         public float MoveSpeed;
         public int MoveSpeedId;
         public int AttackId;

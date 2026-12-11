@@ -24,17 +24,19 @@ namespace ProjectDawn.Navigation.Astar
         {
             var ecb = new EntityCommandBuffer(Unity.Collections.Allocator.Temp);
 
-            foreach (var (setup, entity) in Query<SetupManagedState>().WithEntityAccess())
+            foreach (var (setup, entity) in Query<SetupManagedState>().WithNone<AgentManagedRef>().WithEntityAccess())
             {
                 var managedSettings = new ManagedSettings();
                 managedSettings.pathfindingSettings.graphMask = setup.graphMask;
                 managedSettings.pathfindingSettings.traversableTags = setup.traversableTags;
                 managedSettings.pathfindingSettings.tagCostMultipliers = new Span<float>(setup.tagCostMultipliers, 32).ToArray();
-                ecb.AddComponent(entity, managedSettings);
 
                 var managedState = new ManagedState();
                 managedState.pathTracer = new PathTracer(Allocator.Persistent);
-                ecb.AddComponent(entity, managedState);
+
+                var slot = AgentManagedStorage.Allocate(entity, managedState, managedSettings);
+                ecb.AddComponent(entity, new AgentManagedRef { slot = slot });
+                ecb.AddComponent(entity, new AgentManagedBackupRef { slot = slot });
 
                 if (setup.LinkTraversalMode != AstarLinkTraversalMode.None)
                 {
@@ -44,7 +46,7 @@ namespace ProjectDawn.Navigation.Astar
                 if (setup.LinkTraversalMode == AstarLinkTraversalMode.Seeking)
                     ecb.AddComponent<LinkTraversalSeek>(entity);
                 if (setup.LinkTraversalMode == AstarLinkTraversalMode.StateMachine)
-                    ecb.AddComponent(entity, new AstarLinkTraversalStateMachine { });
+                    ecb.AddComponent<AstarLinkTraversalStateMachineTag>(entity);
 
                 ecb.RemoveComponent<SetupManagedState>(entity);
             }

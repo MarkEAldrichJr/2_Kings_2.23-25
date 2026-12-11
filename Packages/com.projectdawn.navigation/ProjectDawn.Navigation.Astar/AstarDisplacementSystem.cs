@@ -6,7 +6,6 @@ using Unity.Burst;
 using static Unity.Entities.SystemAPI;
 using Unity.Mathematics;
 using Pathfinding.ECS;
-using System.Runtime.InteropServices;
 using Unity.Collections.LowLevel.Unsafe;
 
 namespace ProjectDawn.Navigation.Astar
@@ -21,39 +20,34 @@ namespace ProjectDawn.Navigation.Astar
     public partial struct AstarDisplacementSystem : ISystem
     {
         EntityQuery m_Query;
-        GCHandle m_EntityManagerHandle;
-
         ComponentTypeHandle<AgentAstarPath> PathTypeHandleRO;
         ComponentTypeHandle<LocalTransform> LocalTransformTypeHandleRO;
         ComponentTypeHandle<MovementState> MovementStateTypeHandleRW;
-        ComponentTypeHandle<ManagedState> ManagedStateTypeHandleRW;
         ComponentTypeHandle<AgentShape> ShapeTypeHandleRO;
         ComponentTypeHandle<AgentBody> BodyTypeHandleRW;
 
         void ISystem.OnCreate(ref SystemState state)
         {
-            m_EntityManagerHandle = GCHandle.Alloc(state.EntityManager);
             m_Query = QueryBuilder()
                 .WithAll<AgentAstarPath>()
                 .WithAll<LocalTransform>()
                 .WithAllRW<MovementState>()
                 .WithAll<AgentShape>()
                 .WithAllRW<AgentBody>()
-                .WithAll<ManagedState>()
+                .WithAllRW<AgentManagedRef>()
                 .WithNone<LinkTraversal>()
                 .Build();
 
             PathTypeHandleRO = state.GetComponentTypeHandle<AgentAstarPath>(true);
             LocalTransformTypeHandleRO = state.GetComponentTypeHandle<LocalTransform>(true);
             MovementStateTypeHandleRW = state.GetComponentTypeHandle<MovementState>(false);
-            ManagedStateTypeHandleRW = state.EntityManager.GetComponentTypeHandle<ManagedState>(false);
             ShapeTypeHandleRO = state.GetComponentTypeHandle<AgentShape>(true);
             BodyTypeHandleRW = state.GetComponentTypeHandle<AgentBody>(false);
         }
 
         void ISystem.OnDestroy(ref SystemState state)
         {
-            m_EntityManagerHandle.Free();
+
         }
 
         [BurstCompile]
@@ -62,18 +56,14 @@ namespace ProjectDawn.Navigation.Astar
             PathTypeHandleRO.Update(ref state);
             LocalTransformTypeHandleRO.Update(ref state);
             MovementStateTypeHandleRW.Update(ref state);
-            ManagedStateTypeHandleRW.Update(ref state);
             ShapeTypeHandleRO.Update(ref state);
             BodyTypeHandleRW.Update(ref state);
 
             state.Dependency = new AstarDisplacementJob
             {
-                EntityManagerHandle = m_EntityManagerHandle,
-
                 PathTypeHandleRO = PathTypeHandleRO,
                 LocalTransformTypeHandleRO = LocalTransformTypeHandleRO,
                 MovementStateTypeHandleRW = MovementStateTypeHandleRW,
-                ManagedStateTypeHandleRW = ManagedStateTypeHandleRW,
                 ShapeTypeHandleRO = ShapeTypeHandleRO,
                 BodyTypeHandleRW = BodyTypeHandleRW,
             }.ScheduleParallel(m_Query, state.Dependency);
@@ -81,15 +71,11 @@ namespace ProjectDawn.Navigation.Astar
 
         struct AstarDisplacementJob : IJobChunk
         {
-            public GCHandle EntityManagerHandle;
             [ReadOnly]
             public ComponentTypeHandle<AgentAstarPath> PathTypeHandleRO;
             [ReadOnly]
             public ComponentTypeHandle<LocalTransform> LocalTransformTypeHandleRO;
             public ComponentTypeHandle<MovementState> MovementStateTypeHandleRW;
-            [ReadOnly, NativeDisableContainerSafetyRestriction]
-            public ComponentTypeHandle<ManagedState> ManagedStateTypeHandleRW;
-
             [ReadOnly]
             public ComponentTypeHandle<AgentShape> ShapeTypeHandleRO;
             public ComponentTypeHandle<AgentBody> BodyTypeHandleRW;
@@ -124,7 +110,6 @@ namespace ProjectDawn.Navigation.Astar
                     var movementStates = (MovementState*) chunk.GetNativeArray(ref MovementStateTypeHandleRW).GetUnsafePtr();
                     var shapes = (AgentShape*) chunk.GetNativeArray(ref ShapeTypeHandleRO).GetUnsafeReadOnlyPtr();
                     var bodies = (AgentBody*) chunk.GetNativeArray(ref BodyTypeHandleRW).GetUnsafePtr();
-                    var managedStates = chunk.GetManagedComponentAccessor(ref ManagedStateTypeHandleRW, (EntityManager) EntityManagerHandle.Target);
 
                     for (int i = 0; i < chunk.Count; i++)
                     {
@@ -134,48 +119,23 @@ namespace ProjectDawn.Navigation.Astar
                         if (paths[i].Grounded == Grounded.None)
                             continue;
 
-                        var agentCylinderShape = new AgentCylinderShape
+                        var gg = AstarPath.active.data.gridGraph;
+                        if (gg != null && gg.Linecast(movementStates[i].closestOnNavmesh, localTransforms[i].Position, out var hit))
                         {
-                            height = shapes[i].Height,
-                            radius = shapes[i].Radius,
-                        };
+                            if (paths[i].Grounded == Grounded.XZ)
+                                localTransforms[i].Position.xz = ((float3)hit.point).xz;
+                            else
+                                localTransforms[i].Position = hit.point;
+                        }
 
-                        var destinationPoint = new DestinationPoint
+                        var rg = AstarPath.active.data.recastGraph;
+                        if (rg != null && rg.Linecast(movementStates[i].closestOnNavmesh, localTransforms[i].Position, null, out var rhit))
                         {
-                            destination = bodies[i].Destination,
-                            facingDirection = bodies[i].Force,
-                        };
-
-                        var agentMovementPlane = new AgentMovementPlane(shapes[i].Orentation);
-
-                        // TODO: Astar
-                        var movementSetting = new MovementSettings
-                        {
-                            stopDistance = 0.5f,
-                            positionSmoothing = 0.5f,
-                        };
-
-                        var previousCloesestOnNavmesh = movementStates[i].closestOnNavmesh;
-                        JobRepairPath.Execute(
-                            ref localTransforms[i],
-                            ref movementStates[i],
-                            ref agentCylinderShape,
-                            ref agentMovementPlane,
-                            ref paths[i].AutoRepath,
-                            ref destinationPoint,
-                            default,
-                            managedStates[i],
-                            in movementSetting,
-                            m_NextCornersScratch,
-                            ref m_IndicesScratch,
-                            Allocator.Temp,
-                            false
-                            );
-
-                        if (paths[i].Grounded == Grounded.XZ)
-                            localTransforms[i].Position.xz = movementStates[i].closestOnNavmesh.xz;
-                        else
-                            localTransforms[i].Position = movementStates[i].closestOnNavmesh;
+                            if (paths[i].Grounded == Grounded.XZ)
+                                localTransforms[i].Position.xz = ((float3)rhit.point).xz;
+                            else
+                                localTransforms[i].Position = rhit.point;
+                        }
                     }
                 }
 

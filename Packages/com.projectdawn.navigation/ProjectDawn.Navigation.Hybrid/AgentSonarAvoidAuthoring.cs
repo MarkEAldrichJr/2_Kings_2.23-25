@@ -86,10 +86,9 @@ namespace ProjectDawn.Navigation.Hybrid
 
             if (UseWalls)
             {
-                if (!gameObject.TryGetComponent<INavMeshWallProvider>(out var _))
+                if (!gameObject.TryGetComponent<INavMeshWallProvider>(out var provider))
                     throw new System.InvalidOperationException("Property UseWalls can not be enabled without AgentNavMeshAuthoring component!");
-                world.EntityManager.AddComponentData(m_Entity, new NavMeshBoundary { Radius = Radius + 1 });
-                world.EntityManager.AddBuffer<NavMeshWall>(m_Entity);
+                provider.AddComponents(world.EntityManager, m_Entity, Radius);
             }
         }
 
@@ -101,10 +100,9 @@ namespace ProjectDawn.Navigation.Hybrid
             world.EntityManager.RemoveComponent<AgentSonarAvoid>(m_Entity);
             if (UseWalls)
             {
-                if (!gameObject.TryGetComponent<INavMeshWallProvider>(out var _))
+                if (!gameObject.TryGetComponent<INavMeshWallProvider>(out var provider))
                     throw new System.InvalidOperationException("Property UseWalls can not be enabled without AgentNavMeshAuthoring component!");
-                world.EntityManager.RemoveComponent<NavMeshBoundary>(m_Entity);
-                world.EntityManager.RemoveComponent<NavMeshWall>(m_Entity);
+                provider.RemoveComponents(world.EntityManager, m_Entity);
             }
         }
 

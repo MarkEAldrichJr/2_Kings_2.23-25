@@ -1,7 +1,7 @@
 {
   "name": "com.projectdawn.navigation",
   "displayName": "Agents Navigation",
-  "version": "4.4.4",
+  "version": "4.5.0",
   "unity": "2022.3",
   "keywords": [
     "ai",
@@ -37,8 +37,8 @@
   "unityRelease": "4f1",
   "author": {
     "name": "Lukas Chodosevicius",
-    "email": "lukaschodosevicius@gmail.com",
-    "url": "https://assetstore.unity.com/publishers/62140"
+    "url": "https://assetstore.unity.com/publishers/62140",
+    "email": "lukaschodosevicius@gmail.com"
   },
   "documentationUrl": "https://lukaschod.github.io/agents-navigation-docs/manual/index.html",
   "changelogUrl": "https://lukaschod.github.io/agents-navigation-docs/changelog.html"

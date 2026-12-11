@@ -36,8 +36,6 @@ namespace ProjectDawn.Navigation.Astar
             pathfindingSettings = PathRequestSettings.Default,
         };
 
-        ManagedState m_ManagedState;
-
         Entity m_Entity;
 
         /// <summary>
@@ -58,7 +56,7 @@ namespace ProjectDawn.Navigation.Astar
         /// <summary>
         /// <see cref="Pathfinding.ECS.ManagedState"/> component of this <see cref="AgentAuthoring"/> Entity.
         /// </summary>
-        public ManagedState ManagedState => m_ManagedState;
+        public ManagedState ManagedState => World.DefaultGameObjectInjectionWorld == null ? null : new FollowerEntityProxy(World.DefaultGameObjectInjectionWorld, m_Entity).managedState;
 
         /// <summary>
         /// <see cref="AgentAstarPath"/> component of this <see cref="AgentAuthoring"/> Entity.
@@ -83,55 +81,58 @@ namespace ProjectDawn.Navigation.Astar
 
         void Awake()
         {
-            m_ManagedState = new ManagedState
+            var world = World.DefaultGameObjectInjectionWorld;
+            var entityManager = world.EntityManager;
+            m_Entity = GetComponent<AgentAuthoring>().GetOrCreateEntity();
+
+            var managedState = new ManagedState
             {
                 pathTracer = new PathTracer(Allocator.Persistent),
             };
+            var slot = AgentManagedStorage.Allocate(m_Entity, managedState, m_ManagedSettings);
 
-            var world = World.DefaultGameObjectInjectionWorld;
-            m_Entity = GetComponent<AgentAuthoring>().GetOrCreateEntity();
-            world.EntityManager.AddComponentData(m_Entity, m_Path);
-            world.EntityManager.AddComponentData(m_Entity, m_ManagedState);
-            world.EntityManager.AddComponentData(m_Entity, m_ManagedSettings);
-            world.EntityManager.AddComponentData(m_Entity, DefaultMovementState);
+            entityManager.AddComponentData(m_Entity, m_Path);
+            entityManager.AddComponentData(m_Entity, new AgentManagedRef { slot = slot });
+            entityManager.AddComponentData(m_Entity, new AgentManagedBackupRef { slot = slot });
+            entityManager.AddComponentData(m_Entity, DefaultMovementState);
 
             if (m_LinkTraversalMode != AstarLinkTraversalMode.None)
             {
-                world.EntityManager.AddComponent<LinkTraversal>(m_Entity);
-                world.EntityManager.SetComponentEnabled<LinkTraversal>(m_Entity, false);
+                entityManager.AddComponent<LinkTraversal>(m_Entity);
+                entityManager.SetComponentEnabled<LinkTraversal>(m_Entity, false);
             }
             if (m_LinkTraversalMode == AstarLinkTraversalMode.Seeking)
-                world.EntityManager.AddComponent<LinkTraversalSeek>(m_Entity);
+                entityManager.AddComponent<LinkTraversalSeek>(m_Entity);
             if (m_LinkTraversalMode == AstarLinkTraversalMode.StateMachine)
-                world.EntityManager.AddComponentData(m_Entity, new AstarLinkTraversalStateMachine{});
+                entityManager.AddComponent<AstarLinkTraversalStateMachineTag>(m_Entity);
 
             // Sync in case it was created as disabled
             if (!enabled)
-                world.EntityManager.SetComponentEnabled<AgentAstarPath>(m_Entity, false);
+                entityManager.SetComponentEnabled<AgentAstarPath>(m_Entity, false);
         }
-
         void OnDestroy()
         {
             var world = World.DefaultGameObjectInjectionWorld;
             if (world != null)
             {
-                world.EntityManager.RemoveComponent<AgentAstarPath>(m_Entity);
-                world.EntityManager.RemoveComponent<ManagedState>(m_Entity);
-                world.EntityManager.RemoveComponent<MovementState>(m_Entity);
+                var entityManager = world.EntityManager;
+                entityManager.RemoveComponent<AgentAstarPath>(m_Entity);
+                entityManager.RemoveComponent<MovementState>(m_Entity);
+                if (entityManager.HasComponent<AgentManagedRef>(m_Entity))
+                {
+                    var managedRef = entityManager.GetComponentData<AgentManagedRef>(m_Entity);
+                    AgentManagedStorage.SetLinkTraversal(managedRef.slot, m_Entity, null);
+                }
+                if (entityManager.HasComponent<AgentManagedBackupRef>(m_Entity))
+                    entityManager.RemoveComponent<AgentManagedBackupRef>(m_Entity);
                 if (m_LinkTraversalMode != AstarLinkTraversalMode.None)
-                    world.EntityManager.RemoveComponent<LinkTraversal>(m_Entity);
+                    entityManager.RemoveComponent<LinkTraversal>(m_Entity);
                 if (m_LinkTraversalMode == AstarLinkTraversalMode.Seeking)
-                    world.EntityManager.RemoveComponent<LinkTraversalSeek>(m_Entity);
+                    entityManager.RemoveComponent<LinkTraversalSeek>(m_Entity);
                 if (m_LinkTraversalMode == AstarLinkTraversalMode.StateMachine)
-                    world.EntityManager.RemoveComponent<AstarLinkTraversalStateMachine>(m_Entity);
-            }
-            if (m_ManagedState != null)
-            {
-                m_ManagedState.Dispose();
-                m_ManagedState = null;
+                    entityManager.RemoveComponent<AstarLinkTraversalStateMachineTag>(m_Entity);
             }
         }
-
         void OnEnable()
         {
             var world = World.DefaultGameObjectInjectionWorld;
@@ -148,6 +149,18 @@ namespace ProjectDawn.Navigation.Astar
             world.EntityManager.SetComponentEnabled<AgentAstarPath>(m_Entity, false);
         }
 
+        void INavMeshWallProvider.AddComponents(EntityManager entityManager, Entity entity, float radius)
+        {
+            entityManager.AddComponentData(entity, new NavMeshBoundary { Radius = radius + 1 });
+            entityManager.AddBuffer<NavMeshWall>(entity);
+        }
+
+        void INavMeshWallProvider.RemoveComponents(EntityManager entityManager, Entity entity)
+        {
+            entityManager.RemoveComponent<NavMeshBoundary>(entity);
+            entityManager.RemoveComponent<NavMeshWall>(entity);
+        }
+
         class AgentAstarPathingBaker : Baker<AgentAstarPathingAuthoring>
         {
             public override void Bake(AgentAstarPathingAuthoring authoring)
@@ -160,7 +173,7 @@ namespace ProjectDawn.Navigation.Astar
                 };
 
                 var source = authoring.ManagedSettings.pathfindingSettings.tagCostMultipliers;
-                int length = math.min(source.Length, 32);
+                int length = source == null ? 0 : math.min(source.Length, 32);
 
                 unsafe
                 {
@@ -174,6 +187,14 @@ namespace ProjectDawn.Navigation.Astar
                 AddComponent(entity, authoring.DefaultMovementState);
 
             }
+        }
+#else
+        void INavMeshWallProvider.AddComponents(EntityManager entityManager, Entity entity, float radius)
+        {
+        }
+
+        void INavMeshWallProvider.RemoveComponents(EntityManager entityManager, Entity entity)
+        {
         }
 #endif
     }

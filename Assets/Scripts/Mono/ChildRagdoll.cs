@@ -20,7 +20,21 @@ namespace Mono
         private readonly List<Rigidbody> _bodies = new();
         private readonly List<Joint> _joints = new();
         private readonly List<Collider> _colliders = new();
+        private readonly List<LoosePart> _looseParts = new();
         private Transform _hips;
+
+        /// <summary>
+        /// Armor plates and spikes are plain objects that don't follow the skeleton. While the
+        /// avatar is a ragdoll they ride on the chest; this remembers where to put them back.
+        /// </summary>
+        private struct LoosePart
+        {
+            public Transform Part;
+            public Transform Parent;
+            public Vector3 LocalPosition;
+            public Quaternion LocalRotation;
+            public Vector3 LocalScale;
+        }
 
         /// <summary>
         /// A child has died: throws the avatar as a ragdoll and removes it after a while, or
@@ -57,6 +71,7 @@ namespace Mono
             if (!avatar || !avatar.TryGetComponent<ChildRagdoll>(out var ragdoll)) return;
 
             ragdoll.RemovePhysics();
+            ragdoll.ReturnLooseParts();
             Destroy(ragdoll);
 
             if (avatar.TryGetComponent<Animator>(out var animator)) animator.enabled = true;
@@ -159,6 +174,41 @@ namespace Mono
             AddLimb(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, chestBody);
             AddLimb(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, hipsBody);
             AddLimb(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, hipsBody);
+
+            AttachLooseParts(chest ? chest : _hips);
+        }
+
+        private void AttachLooseParts(Transform body)
+        {
+            foreach (var partRenderer in GetComponentsInChildren<MeshRenderer>())
+            {
+                var part = partRenderer.transform;
+                if (part.IsChildOf(_hips)) continue;
+
+                _looseParts.Add(new LoosePart
+                {
+                    Part = part,
+                    Parent = part.parent,
+                    LocalPosition = part.localPosition,
+                    LocalRotation = part.localRotation,
+                    LocalScale = part.localScale
+                });
+                part.SetParent(body, true);
+            }
+        }
+
+        private void ReturnLooseParts()
+        {
+            foreach (var loose in _looseParts)
+            {
+                if (!loose.Part) continue;
+
+                loose.Part.SetParent(loose.Parent, false);
+                loose.Part.localPosition = loose.LocalPosition;
+                loose.Part.localRotation = loose.LocalRotation;
+                loose.Part.localScale = loose.LocalScale;
+            }
+            _looseParts.Clear();
         }
 
         private void Throw(Vector3 velocity)

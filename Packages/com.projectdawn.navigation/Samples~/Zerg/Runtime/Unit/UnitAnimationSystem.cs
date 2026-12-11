@@ -13,10 +13,10 @@ namespace ProjectDawn.Navigation.Sample.Zerg
         {
             foreach (var (brain, unit, body, entity) in SystemAPI.Query<UnitBrain, UnitAnimator, AgentBody>().WithEntityAccess())
             {
-                if (!ManagedAPI.HasComponent<Animator>(entity))
+                if (unit.Animator == null)
                     continue;
 
-                var animator = ManagedAPI.GetComponent<Animator>(entity);
+                var animator = unit.Animator.Value;
 
                 animator.SetBool(unit.AttackId, brain.State == UnitBrainState.Attack);
 

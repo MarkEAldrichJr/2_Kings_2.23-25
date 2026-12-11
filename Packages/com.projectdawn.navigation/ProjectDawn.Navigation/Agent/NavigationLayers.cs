@@ -50,6 +50,7 @@ namespace ProjectDawn.Navigation
         public static bool All(this NavigationLayers lhs, NavigationLayers rhs) => (lhs & rhs) == rhs;
         public static bool Any(this NavigationLayers lhs, NavigationLayers rhs) => (lhs & rhs) != 0;
         public static void Add(ref this NavigationLayers lhs, NavigationLayers rhs) => lhs |= rhs;
+        public static void Remove(ref this NavigationLayers lhs, NavigationLayers rhs) => lhs &= ~rhs;
         public static bool TryGetLayerMask(string name, out NavigationLayers mask)
         {
             var layerNames = AgentsNavigationSettings.Get<SpatialPartitioningSubSettings>().LayerNames;
@@ -58,7 +59,7 @@ namespace ProjectDawn.Navigation
                 string layerName = layerNames[layer];
                 if (layerName.Equals(name))
                 {
-                    mask = (NavigationLayers) layer;
+                    mask = (NavigationLayers) (1 << layer);
                     return true;
                 }
             }

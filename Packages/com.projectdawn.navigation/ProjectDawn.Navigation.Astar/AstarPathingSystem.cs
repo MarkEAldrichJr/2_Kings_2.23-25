@@ -28,11 +28,10 @@ namespace ProjectDawn.Navigation.Astar
     public partial struct AstarPathSystem : ISystem
     {
         EntityQuery m_Query;
-        GCHandle m_EntityManagerHandle;
         ComponentTypeHandle<AgentAstarPath> PathTypeHandleRO;
         ComponentTypeHandle<LocalTransform> LocalTransformTypeHandleRO;
         ComponentTypeHandle<MovementState> MovementStateTypeHandleRW;
-        ComponentTypeHandle<ManagedState> ManagedStateTypeHandleRW;
+        ComponentTypeHandle<AgentManagedRef> AgentManagedRefTypeHandleRW;
         ComponentTypeHandle<LinkTraversal> OnLinkTraversalTypeHandleRW;
         ComponentTypeHandle<LinkTraversalSeek> SeekTraversalTypeHandleRW;
         ComponentTypeHandle<AgentShape> ShapeTypeHandleRO;
@@ -43,21 +42,20 @@ namespace ProjectDawn.Navigation.Astar
 
         void ISystem.OnCreate(ref SystemState state)
         {
-            m_EntityManagerHandle = GCHandle.Alloc(state.EntityManager);
             m_Query = QueryBuilder()
                 .WithAll<AgentAstarPath>()
                 .WithAll<LocalTransform>()
                 .WithAllRW<MovementState>()
                 .WithAll<AgentShape>()
                 .WithAllRW<AgentBody>()
-                .WithAll<ManagedState>()
+                .WithAllRW<AgentManagedRef>()
                 .Build();
 
 
-            PathTypeHandleRO = state.GetComponentTypeHandle<AgentAstarPath>(true);
+            PathTypeHandleRO = state.GetComponentTypeHandle<AgentAstarPath>(false);
             LocalTransformTypeHandleRO = state.GetComponentTypeHandle<LocalTransform>(true);
             MovementStateTypeHandleRW = state.GetComponentTypeHandle<MovementState>(false);
-            ManagedStateTypeHandleRW = state.EntityManager.GetComponentTypeHandle<ManagedState>(false);
+            AgentManagedRefTypeHandleRW = state.GetComponentTypeHandle<AgentManagedRef>(false);
             OnLinkTraversalTypeHandleRW = state.GetComponentTypeHandle<LinkTraversal>(false);
             SeekTraversalTypeHandleRW = state.GetComponentTypeHandle<LinkTraversalSeek>(false);
             ShapeTypeHandleRO = state.GetComponentTypeHandle<AgentShape>(true);
@@ -84,8 +82,6 @@ namespace ProjectDawn.Navigation.Astar
 
         void ISystem.OnDestroy(ref SystemState state)
         {
-            m_EntityManagerHandle.Free();
-
             AstarPath.OnPathsCalculated -= (System.Action) onPathsCalculated.Target;
             onPathsCalculated.Free();
         }
@@ -101,7 +97,7 @@ namespace ProjectDawn.Navigation.Astar
             PathTypeHandleRO.Update(ref state);
             LocalTransformTypeHandleRO.Update(ref state);
             MovementStateTypeHandleRW.Update(ref state);
-            ManagedStateTypeHandleRW.Update(ref state);
+            AgentManagedRefTypeHandleRW.Update(ref state);
             OnLinkTraversalTypeHandleRW.Update(ref state);
             SeekTraversalTypeHandleRW.Update(ref state);
             ShapeTypeHandleRO.Update(ref state);
@@ -111,12 +107,10 @@ namespace ProjectDawn.Navigation.Astar
             {
                 state.Dependency = new AstarPathJob
                 {
-                    EntityManagerHandle = m_EntityManagerHandle,
-
                     PathTypeHandleRO = PathTypeHandleRO,
                     LocalTransformTypeHandleRO = LocalTransformTypeHandleRO,
                     MovementStateTypeHandleRW = MovementStateTypeHandleRW,
-                    ManagedStateTypeHandleRW = ManagedStateTypeHandleRW,
+                    AgentManagedRefTypeHandleRW = AgentManagedRefTypeHandleRW,
                     OnLinkTraversalTypeHandleRW = OnLinkTraversalTypeHandleRW,
                     SeekTraversalTypeHandleRW = SeekTraversalTypeHandleRW,
                     ShapeTypeHandleRO = ShapeTypeHandleRO,
@@ -136,15 +130,19 @@ namespace ProjectDawn.Navigation.Astar
                 // If we are scheduling a lot of paths, this causes significant contention, and can make this loop take 100 times
                 // longer to complete, compared to if we block the pathfinding threads.
                 // TODO: Switch to a lock-free queue to avoid this issue altogether.
+                state.CompleteDependency();
                 var pathfindingLock = AstarPath.active.PausePathfindingSoon(); // TODO: Astar to public
                 var time = (float) SystemAPI.Time.ElapsedTime;
 
-#if MODULE_ASTAR_5_4_2_OR_NEWER
-                foreach (var (managedState, managedSettings, pathing, shape, transform, body, entity) in
-                    SystemAPI.Query<ManagedState, ManagedSettings, RefRW<AgentAstarPath>, RefRO<AgentShape>, RefRO<LocalTransform>, RefRO<AgentBody>>()
+                foreach (var (managedRef, pathing, shape, transform, body, entity) in
+                    SystemAPI.Query<RefRW<AgentManagedRef>, RefRW<AgentAstarPath>, RefRO<AgentShape>, RefRO<LocalTransform>, RefRO<AgentBody>>()
                     .WithNone<LinkTraversal>()
                     .WithEntityAccess())
                 {
+                    ref readonly var entry = ref AgentManagedStorage.entries[managedRef.ValueRO.slot];
+                    var managedState = entry.state;
+                    var managedSettings = entry.settings;
+
                     if (!managedState.pathTracer.isCreated)
                         managedState.pathTracer = new PathTracer(Allocator.Persistent);
 
@@ -161,79 +159,47 @@ namespace ProjectDawn.Navigation.Astar
                     ref var autoRepath = ref pathing.ValueRW.AutoRepath;
                     bool wantsToRecalculatePath = autoRepath.ShouldRecalculatePath(transform.ValueRO.Position, shape.ValueRO.Radius, destination.destination, time, managedState.pathTracer.isStale);
 #if MODULE_ASTAR_5_4_3_OR_NEWER
-                    SchedulePathSearchSystem.JobRecalculatePaths.MaybeRecalculatePath(managedState, managedSettings, ref pathing.ValueRW.AutoRepath, ref transformRW, ref destination, ref movementPlane, time, wantsToRecalculatePath);
+                    SchedulePathSearchSystem.JobRecalculatePaths.MaybeRecalculatePath(managedState, managedSettings, ref autoRepath, ref transformRW, ref destination, ref movementPlane, time, wantsToRecalculatePath);
 #else
-                    RepairPathSystem.JobRecalculatePaths.MaybeRecalculatePath(managedState, managedSettings, ref pathing.ValueRW.AutoRepath, ref transformRW, ref destination, ref movementPlane, time, wantsToRecalculatePath);
+                    RepairPathSystem.JobRecalculatePaths.MaybeRecalculatePath(managedState, managedSettings, ref autoRepath, ref transformRW, ref destination, ref movementPlane, time, wantsToRecalculatePath);
 #endif
                 }
-#else
-                foreach (var (managedState, pathing, shape, transform, body, entity) in
-                    SystemAPI.Query<ManagedState, RefRW<AgentAstarPath>, RefRO<AgentShape>, RefRO<LocalTransform>, RefRO<AgentBody>>()
-                    .WithNone<LinkTraversal>()
-                    .WithEntityAccess())
-                {
-                    if (!managedState.pathTracer.isCreated)
-                        managedState.pathTracer = new PathTracer(Allocator.Persistent);
-
-                    var transformRW = transform.ValueRO;
-
-                    var destination = new DestinationPoint
-                    {
-                        destination = body.ValueRO.Destination,
-                        facingDirection = body.ValueRO.Force,
-                    };
-
-                    var movementPlane = new AgentMovementPlane(shape.ValueRO.Orentation);
-
-                    ref var autoRepath = ref pathing.ValueRW.AutoRepath;
-                    bool wantsToRecalculatePath = autoRepath.ShouldRecalculatePath(transform.ValueRO.Position, shape.ValueRO.Radius, destination.destination, time, managedState.pathTracer.isStale);
-                    RepairPathSystem.JobRecalculatePaths.MaybeRecalculatePath(managedState, ref pathing.ValueRW.AutoRepath, ref transformRW, ref destination, ref movementPlane, time, wantsToRecalculatePath);
-                }
-#endif
-
                 pathfindingLock.Release();
                 Profiler.EndSample();
 
                 // Handle state machine link traversal
-#if MODULE_ASTAR_5_4_2_OR_NEWER
-                foreach (var (managedLinkInfo, managedState, managedSettings, transform, body, shape, offmeshLinkMovement, entity) in
-                    SystemAPI.Query<AstarLinkTraversalStateMachine, ManagedState, ManagedSettings, RefRW<LocalTransform>, RefRW<AgentBody>, RefRO<AgentShape>, EnabledRefRW<AgentOffMeshLinkMovementDisabled>>()
-                    .WithAll<LinkTraversal>()
+                foreach (var (managedRef, transform, body, shape, entity) in
+                    SystemAPI.Query<RefRW<AgentManagedRef>, RefRW<LocalTransform>, RefRW<AgentBody>, RefRO<AgentShape>>()
+                    .WithAll<LinkTraversal, AstarLinkTraversalStateMachineTag>()
                     .WithEntityAccess())
-#else
-                foreach (var (managedLinkInfo, managedState, transform, body, shape, offmeshLinkMovement, entity) in
-                    SystemAPI.Query<AstarLinkTraversalStateMachine, ManagedState, RefRW<LocalTransform>, RefRW<AgentBody>, RefRO<AgentShape>, EnabledRefRW<AgentOffMeshLinkMovementDisabled>>()
-                    .WithAll<LinkTraversal>()
-                    .WithEntityAccess())
-#endif
                 {
+                    var slot = managedRef.ValueRO.slot;
+                    ref readonly var entry = ref AgentManagedStorage.entries[slot];
+                    var managedState = entry.state;
+                    var managedSettings = entry.settings;
+                    var managedLinkInfo = entry.linkTraversal as AstarLinkTraversalStateMachine;
+
                     // We need these dummy for context
                     var movementPlane = new AgentMovementPlane(shape.ValueRO.Orentation);
                     var movementControl = new MovementControl();
                     var movementSettings = new MovementSettings();
 
                     // Initialize state machine with coroutine
-                    if (managedLinkInfo.context == null)
+                    if (managedLinkInfo == null)
                     {
                         var linkInfo = TraverseOffMeshLinkSystem.NextLinkToTraverse(managedState);
 
                         var ctx = new AstarLinkTraversalContext(linkInfo.link);
-                        managedLinkInfo.link = new AgentOffMeshLinkTraversal(linkInfo);
-                        managedLinkInfo.context = ctx;
-#if MODULE_ASTAR_5_4_2_OR_NEWER
-                        managedLinkInfo.handler = TraverseOffMeshLinkSystem.ResolveOffMeshLinkHandler(managedSettings, ctx);
-#else
-                        managedLinkInfo.handler = RepairPathSystem.ResolveOffMeshLinkHandler(managedState, ctx);
-#endif
-                        managedLinkInfo.stateMachine = null;
-                        managedLinkInfo.coroutine = null;
+                        managedLinkInfo = new AstarLinkTraversalStateMachine
+                        {
+                            link = new AgentOffMeshLinkTraversal(linkInfo),
+                            context = ctx,
+                            handler = TraverseOffMeshLinkSystem.ResolveOffMeshLinkHandler(managedSettings, ctx),
+                        };
+                        AgentManagedStorage.SetLinkTraversal(slot, entity, managedLinkInfo);
                     }
 
-#if MODULE_ASTAR_5_4_2_OR_NEWER
                     var linkNotFinished = JobManagedOffMeshLinkTransition.MoveNext(entity, managedState, ref transform.ValueRW, ref movementPlane, ref movementControl, ref movementSettings, ref managedLinkInfo.link, managedLinkInfo, EnabledRefRW<AgentOffMeshLinkMovementDisabled>.Null, EnabledRefRW<AgentOffMeshLinkLocalAvoidanceDisabled>.Null, SystemAPI.Time.DeltaTime);
-#else
-                    var linkNotFinished = JobManagedOffMeshLinkTransition.MoveNext(entity, managedState, ref transform.ValueRW, ref movementPlane, ref movementControl, ref movementSettings, ref managedLinkInfo.link, managedLinkInfo, EnabledRefRW<AgentOffMeshLinkMovementDisabled>.Null, SystemAPI.Time.DeltaTime);
-#endif
 
                     if (linkNotFinished)
                     {
@@ -241,19 +207,16 @@ namespace ProjectDawn.Navigation.Astar
                     }
                     else
                     {
+                        AgentManagedStorage.SetLinkTraversal(slot, entity, null);
                         SystemAPI.SetComponentEnabled<LinkTraversal>(entity, false);
-                        managedLinkInfo.context = null;
                     }
                 }
-
                 state.Dependency = new AstarPathJob
                 {
-                    EntityManagerHandle = m_EntityManagerHandle,
-
                     PathTypeHandleRO = PathTypeHandleRO,
                     LocalTransformTypeHandleRO = LocalTransformTypeHandleRO,
                     MovementStateTypeHandleRW = MovementStateTypeHandleRW,
-                    ManagedStateTypeHandleRW = ManagedStateTypeHandleRW,
+                    AgentManagedRefTypeHandleRW = AgentManagedRefTypeHandleRW,
                     OnLinkTraversalTypeHandleRW = OnLinkTraversalTypeHandleRW,
                     SeekTraversalTypeHandleRW = SeekTraversalTypeHandleRW,
                     ShapeTypeHandleRO = ShapeTypeHandleRO,
@@ -337,14 +300,12 @@ namespace ProjectDawn.Navigation.Astar
 
         struct AstarPathJob : IJobChunk
         {
-            public GCHandle EntityManagerHandle;
-            [ReadOnly]
             public ComponentTypeHandle<AgentAstarPath> PathTypeHandleRO;
             [ReadOnly]
             public ComponentTypeHandle<LocalTransform> LocalTransformTypeHandleRO;
             public ComponentTypeHandle<MovementState> MovementStateTypeHandleRW;
-            [ReadOnly, NativeDisableContainerSafetyRestriction]
-            public ComponentTypeHandle<ManagedState> ManagedStateTypeHandleRW;
+            [NativeDisableContainerSafetyRestriction]
+            public ComponentTypeHandle<AgentManagedRef> AgentManagedRefTypeHandleRW;
 
             [ReadOnly]
             public ComponentTypeHandle<AgentShape> ShapeTypeHandleRO;
@@ -375,14 +336,15 @@ namespace ProjectDawn.Navigation.Astar
 
                 unsafe
                 {
-                    var paths = (AgentAstarPath*) chunk.GetNativeArray(ref PathTypeHandleRO).GetUnsafeReadOnlyPtr();
+                    var paths = (AgentAstarPath*) chunk.GetNativeArray(ref PathTypeHandleRO).GetUnsafePtr();
                     var localTransforms = (LocalTransform*) chunk.GetNativeArray(ref LocalTransformTypeHandleRO).GetUnsafeReadOnlyPtr();
                     var movementStates = (MovementState*) chunk.GetNativeArray(ref MovementStateTypeHandleRW).GetUnsafePtr();
                     var shapes = (AgentShape*) chunk.GetNativeArray(ref ShapeTypeHandleRO).GetUnsafeReadOnlyPtr();
                     var bodies = (AgentBody*) chunk.GetNativeArray(ref BodyTypeHandleRW).GetUnsafePtr();
-                    var managedStates = chunk.GetManagedComponentAccessor(ref ManagedStateTypeHandleRW, (EntityManager) EntityManagerHandle.Target);
+                    var managedRefs = (AgentManagedRef*) chunk.GetNativeArray(ref AgentManagedRefTypeHandleRW).GetUnsafeReadOnlyPtr();
+                    var managedData = AgentManagedStorage.entries;
                     var linkTraversal = HasOnLinkTraversal ? chunk.GetEnabledMask(ref OnLinkTraversalTypeHandleRW) : default;
-                    var seekLinkTraversal = HasOnLinkTraversal ? (LinkTraversalSeek*) chunk.GetNativeArray(ref SeekTraversalTypeHandleRW).GetUnsafeReadOnlyPtr(): default;
+                    var seekLinkTraversal = HasSeekLinkTraversal ? (LinkTraversalSeek*) chunk.GetNativeArray(ref SeekTraversalTypeHandleRW).GetUnsafePtr(): default;
 
                     for (int i = 0; i < chunk.Count; i++)
                     {
@@ -412,7 +374,7 @@ namespace ProjectDawn.Navigation.Astar
                         ref var transform = ref localTransforms[i];
                         ref var body = ref bodies[i];
 
-                        var managedState = managedStates[i];
+                        var managedState = managedData[managedRefs[i].slot].state;
 
                         if (OnlyApplyPendingPaths)
                         {
@@ -423,8 +385,8 @@ namespace ProjectDawn.Navigation.Astar
                                 ref agentMovementPlane,
                                 ref paths[i].AutoRepath,
                                 ref destinationPoint,
-                                default,
-                                managedStates[i],
+                                EnabledRefRW<ReadyToTraverseOffMeshLink>.Null,
+                                managedState,
                                 in movementSetting,
                                 m_NextCornersScratch,
                                 ref m_IndicesScratch,
@@ -448,8 +410,8 @@ namespace ProjectDawn.Navigation.Astar
                             ref agentMovementPlane,
                             ref paths[i].AutoRepath,
                             ref destinationPoint,
-                            default,
-                            managedStates[i],
+                            EnabledRefRW<ReadyToTraverseOffMeshLink>.Null,
+                            managedState,
                             in movementSetting,
                             m_NextCornersScratch,
                             ref m_IndicesScratch,

@@ -5,7 +5,7 @@ namespace ProjectDawn.Navigation
     /// <summary>
     /// Agent tag.
     /// </summary>
-    public struct Agent : IComponentData
+    public struct Agent : IComponentData, IEnableableComponent
     {
         public NavigationLayers Layers;
 

@@ -7,7 +7,7 @@ namespace ProjectDawn.Navigation.Hybrid
     {
         public override void Bake(NavMeshSurface authoring)
         {
-            AddSharedComponentManaged(GetEntity(TransformUsageFlags.Dynamic), new NavMeshData { Value = authoring.navMeshData });
+            AddComponent(GetEntity(TransformUsageFlags.Dynamic), new NavMeshData { Value = authoring.navMeshData });
         }
     }
 }

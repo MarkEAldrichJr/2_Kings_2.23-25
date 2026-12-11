@@ -79,6 +79,10 @@ namespace ProjectDawn.Navigation
         /// Path is already released.
         /// </summary>
         Free,
+        /// <summary>
+        /// Path query is finished and waiting to write the final path result.
+        /// </summary>
+        ReadyToFinalize,
     }
 
     /// <summary>

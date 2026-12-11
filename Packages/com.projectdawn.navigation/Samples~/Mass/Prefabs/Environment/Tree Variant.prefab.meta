@@ -9,7 +9,6 @@ AssetOrigin:
   serializedVersion: 1
   productId: 239233
   packageName: Agents Navigation
-  packageVersion: 
-  assetPath: Packages/com.projectdawn.navigation/Samples~/Mass/Prefabs/Environment/Tree
-    Variant.prefab
-  uploadId: 0
+  packageVersion: 4.5.0
+  assetPath: Packages/com.projectdawn.navigation/Samples~/Mass/Prefabs/Environment/Tree Variant.prefab
+  uploadId: 1031272

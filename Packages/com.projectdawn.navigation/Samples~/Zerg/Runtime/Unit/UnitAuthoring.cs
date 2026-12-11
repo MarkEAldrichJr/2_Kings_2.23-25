@@ -31,6 +31,7 @@ namespace ProjectDawn.Navigation.Sample.Zerg
             });
             world.EntityManager.AddComponentData(m_Entity, new UnitAnimator
             {
+                Animator = Animator,
                 AttackId = Animator.StringToHash("Attack"),
                 MoveSpeed = MoveAnimationSpeed,
                 MoveSpeedId = Animator.StringToHash("Speed"),
@@ -45,8 +46,13 @@ namespace ProjectDawn.Navigation.Sample.Zerg
                 MaxLife = Life,
             });
 
-            if (Animator)
-                world.EntityManager.AddComponentObject(m_Entity, Animator);
+#if UNITY_6000_6_OR_NEWER
+            world.EntityManager.AddComponentData(m_Entity, new UnitGameObject
+            {
+                Value = gameObject,
+            });
+#endif
+
 #if MODULE_ANIMATRON
             if (Animatron)
             {

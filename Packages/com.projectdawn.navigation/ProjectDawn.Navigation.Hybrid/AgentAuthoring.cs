@@ -182,8 +182,12 @@ namespace ProjectDawn.Navigation.Hybrid
                 Scale = 1,
             });
 
+#if UNITY_6000_6_OR_NEWER
+            manager.AddComponentData(m_Entity, new AgentTransformHandle { Value = transform.transformHandle });
+#else
             // Transform access requires this
             manager.AddComponentObject(m_Entity, transform);
+#endif
 
             manager.AddComponentData(m_Entity, DefaultAgent);
             if (MotionType != AgentMotionType.Static)
@@ -192,6 +196,13 @@ namespace ProjectDawn.Navigation.Hybrid
                 manager.AddComponentData(m_Entity, DefaultLocomotion);
         }
     }
+
+#if UNITY_6000_6_OR_NEWER
+    public struct AgentTransformHandle : IComponentData
+    {
+        public TransformHandle Value;
+    }
+#endif
 
     internal class AgentBaker : Baker<AgentAuthoring>
     {

@@ -1,6 +1,21 @@
 # Changelog
 All notable changes to this package will be documented in this file. The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
+## [4.5.0] - 2026-10-25
+- Fixed to work with astar 5.4.7
+- Updated to support unity 6.6
+- Improved from unity 6.6 hybrid transform update by incrementally building transform access array
+
+## [4.4.6] - 2026-06-29
+- Fixed colliderInstanceId errors in unity 6.5
+
+## [4.4.5] - 2025-11-13
+- Changed Agent to be IEnableableComponent
+- Fixed NavigationLayers.Remove
+- Fixed in rare cases where navmesh path is short with lots of node on frequent request it turning back
+- Fixed astar displacement to use raycast instead of rely on repair jobs
+- Added for spatial partitioning QuerySphereTight, QueryCylinderTight and fixed line cast to use actualy cylinder shape
+
 ## [4.4.4] - 2025-11-13
 - Fixed astar entities baking
 

@@ -5,6 +5,8 @@ using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Jobs;
 using static Unity.Entities.SystemAPI;
+using Unity.Jobs;
+using Unity.Collections.LowLevel.Unsafe;
 
 namespace ProjectDawn.Navigation.Hybrid
 {
@@ -16,24 +18,39 @@ namespace ProjectDawn.Navigation.Hybrid
     {
         EntityQuery m_Query;
         ComponentLookup<LocalTransform> m_TransformLookup;
+        TransformAccessArray m_TransformAccessArray;
 
         public void OnCreate(ref SystemState state)
         {
             m_Query = QueryBuilder()
                 .WithAll<Agent>()
                 .WithAll<AgentBody>()
+#if UNITY_6000_6_OR_NEWER
+                .WithAllRW<AgentTransformHandle>()
+#else
                 .WithAllRW<Transform>()
+#endif
                 .WithAll<LocalTransform>()
                 .Build();
             m_TransformLookup = state.GetComponentLookup<LocalTransform>(true);
+            m_TransformAccessArray = new TransformAccessArray(0);
         }
 
-        public void OnDestroy(ref SystemState state) { }
+        void ISystem.OnDestroy(ref SystemState state)
+        {
+            m_TransformAccessArray.Dispose();
+        }
 
         public void OnUpdate(ref SystemState state)
         {
+#if UNITY_6000_6_OR_NEWER
+            var t = GetSingleton<AgentTransforms>();
+            var entities = t.Entities.AsArray();
+            var transformAcessArray = t.TransformAccessArray;
+#else
             var entities = m_Query.ToEntityArray(Allocator.TempJob);
             var transformAcessArray = m_Query.GetTransformAccessArray();
+#endif
 
             m_TransformLookup.Update(ref state);
 
@@ -47,7 +64,9 @@ namespace ProjectDawn.Navigation.Hybrid
         [BurstCompile]
         struct ReadAgentTransformJob : IJobParallelForTransform
         {
+#if !UNITY_6000_6_OR_NEWER
             [DeallocateOnJobCompletion]
+#endif
             public NativeArray<Entity> Entities;
 
             [ReadOnly]

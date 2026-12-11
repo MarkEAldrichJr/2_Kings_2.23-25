@@ -1,3 +1,4 @@
+#if !UNITY_6000_6_OR_NEWER
 using Unity.Entities;
 using Unity.Transforms;
 using Unity.Burst;
@@ -13,7 +14,7 @@ namespace ProjectDawn.Navigation.Hybrid
     [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
     [UpdateBefore(typeof(FixedStepSimulationSystemGroup))]
     public partial struct WriteAgentRectTransformSystem : ISystem
-    {
+    { 
         EntityQuery m_Query;
         ComponentLookup<LocalTransform> m_TransformLookup;
         RectTransformAccessArray m_RectTransformAccessArray;
@@ -69,3 +70,4 @@ namespace ProjectDawn.Navigation.Hybrid
         }
     }
 }
+#endif
