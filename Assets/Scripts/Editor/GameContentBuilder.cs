@@ -17,6 +17,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Random = System.Random;
@@ -744,6 +745,13 @@ namespace EditorTools
         private const string PlayerBearPath = "Assets/Prefabs/Player/Bear.prefab";
         private const string HaloMaterialPath = "Assets/Art/Materials/Halo Gold.mat";
         private const string MenuBearName = "Menu Bear";
+        //The game's own post-processing, so the halo and eyes glow on the menu as they do in play.
+        private const string MenuVolumeProfilePath = "Assets/Settings/SampleSceneProfile.asset";
+        //The menu camera sits about level with the bear's head and sees the halo edge-on. Tipping
+        //the halo's top toward the camera shows it as a ring, as the game's higher camera does.
+        private const float MenuHaloTiltDegrees = 25f;
+        private static readonly Vector3 MenuBearPosition = new(3.0f, -1.8f, 5.6f);
+        private const float MenuBearScale = 1.4f;
         private const string FontsFolder = "Assets/Art/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/";
 
         //The menu and victory screens use the shared UI style.
@@ -783,7 +791,7 @@ namespace EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             var canvas = CreateSceneBasics(scene, new Color(0.09f, 0.06f, 0.04f));
-            AddMenuBear();
+            AddMenuBear(scene.GetRootGameObjects().Select(r => r.GetComponent<Camera>()).First(c => c != null));
 
             //The logo: the reference in Bangers, with a tagline under it.
             var title = CreateText(canvas, "Title", "2 KINGS 2:23\u201325", 160f, TextAlignmentOptions.Left);
@@ -880,7 +888,12 @@ namespace EditorTools
         /// <summary>
         /// A she-bear standing to the right of the menu, idling, lit from the front.
         /// </summary>
-        private static void AddMenuBear()
+        /// <summary>
+        /// The bear on the menu: key light, the bear itself with its halo, and the post-processing
+        /// that makes the halo and eyes glow. GraphicsSettingsApplier lets the options switch the
+        /// post-processing, motion blur and shadows here too.
+        /// </summary>
+        private static void AddMenuBear(Camera camera)
         {
             var lightObject = new GameObject("Key Light");
             var light = lightObject.AddComponent<Light>();
@@ -899,10 +912,22 @@ namespace EditorTools
                 return;
             }
 
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var volume = new GameObject("Global Volume").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(MenuVolumeProfilePath);
+
+            var graphics = new SerializedObject(new GameObject("Graphics Settings").AddComponent<GraphicsSettingsApplier>());
+            var shadowLights = graphics.FindProperty("shadowLights");
+            shadowLights.arraySize = 1;
+            shadowLights.GetArrayElementAtIndex(0).objectReferenceValue = light;
+            graphics.FindProperty("postProcessingVolume").objectReferenceValue = volume;
+            graphics.ApplyModifiedPropertiesWithoutUndo();
+
             var bear = (GameObject)PrefabUtility.InstantiatePrefab(model);
             bear.name = MenuBearName;
-            bear.transform.SetPositionAndRotation(new Vector3(3.1f, -1.35f, 6.2f), Quaternion.Euler(0f, 215f, 0f));
-            bear.transform.localScale = Vector3.one * 1.25f;
+            bear.transform.SetPositionAndRotation(MenuBearPosition, Quaternion.Euler(0f, 215f, 0f));
+            bear.transform.localScale = Vector3.one * MenuBearScale;
             var animator = bear.GetComponentInChildren<Animator>();
             if (animator != null)
             {
@@ -910,7 +935,7 @@ namespace EditorTools
                 animator.applyRootMotion = false;
             }
 
-            CopyHaloToMenuBear(bear);
+            CopyHaloToMenuBear(bear, camera);
         }
 
         /// <summary>
@@ -918,10 +943,11 @@ namespace EditorTools
         /// the player bear's head bone, placed on the same bone with the same local transform.
         /// Run on its own (with the menu scene open) to add or refresh the halo without rebuilding the menu.
         /// </summary>
-        public static string CopyHaloToMenuBear(GameObject menuBear = null)
+        public static string CopyHaloToMenuBear(GameObject menuBear = null, Camera camera = null)
         {
             if (menuBear == null) menuBear = GameObject.Find(MenuBearName);
             if (menuBear == null) return "No menu bear in the open scenes";
+            if (camera == null) camera = Camera.main;
 
             var playerBear = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerBearPath);
             var haloMaterial = AssetDatabase.LoadAssetAtPath<Material>(HaloMaterialPath);
@@ -939,7 +965,34 @@ namespace EditorTools
             var copy = UnityEngine.Object.Instantiate(halo.gameObject, bone, false);
             copy.name = "Halo";
             copy.layer = bone.gameObject.layer;
+            if (camera != null) TiltTowardCamera(copy.transform, camera.transform.position);
+
+            //A soft warm light from the halo onto the bear's face.
+            var haloLight = new GameObject("Halo Light").AddComponent<Light>();
+            haloLight.transform.SetParent(copy.transform, false);
+            haloLight.transform.localPosition = new Vector3(0f, 0f, -21.97f);
+            haloLight.type = LightType.Point;
+            haloLight.color = new Color(1f, 0.99f, 0.544f);
+            haloLight.intensity = 1f;
+            haloLight.range = 10f;
+            haloLight.shadows = LightShadows.None;
             return $"Halo copied onto {menuBear.name}/{boneName}";
+        }
+
+        /// <summary>
+        /// Tips the halo's top toward the camera, turning about its own middle.
+        /// </summary>
+        private static void TiltTowardCamera(Transform halo, Vector3 cameraPosition)
+        {
+            var renderer = halo.GetComponent<Renderer>();
+            var center = renderer ? renderer.bounds.center : halo.position;
+            var toCamera = cameraPosition - center;
+            toCamera.y = 0f;
+            if (toCamera.sqrMagnitude < 0.0001f) return;
+
+            var tippedUp = Vector3.RotateTowards(Vector3.up, toCamera.normalized, MenuHaloTiltDegrees * Mathf.Deg2Rad, 0f);
+            var tilt = Quaternion.FromToRotation(Vector3.up, tippedUp);
+            halo.SetPositionAndRotation(center + tilt * (halo.position - center), tilt * halo.rotation);
         }
 
         private static void BuildVictoryScene()
@@ -1145,7 +1198,18 @@ namespace EditorTools
         private static Transform CreatePanel(Transform parent, string name, Vector2 size, Vector2 position)
         {
             var panel = CreateUIObject(name, parent);
-            StyleRounded(panel.AddComponent<Image>(), Theme.panel);
+            //Edged in gold, and a touch lighter than the HUD panels: the menu's background is nearly
+            //black once post-processing darkens it, and the plain panel colour vanished into it.
+            //Kept dark enough that the brown buttons still stand out from it.
+            var fill = Color.Lerp(Theme.panel, Theme.brown, 0.12f);
+            //Opaque: the outline draws gold copies of the panel behind it, which tint a see-through fill.
+            fill.a = 1f;
+            StyleRounded(panel.AddComponent<Image>(), fill);
+            var edge = panel.AddComponent<Outline>();
+            var edgeColor = Theme.gold;
+            edgeColor.a = 0.55f;
+            edge.effectColor = edgeColor;
+            edge.effectDistance = new Vector2(2f, -2f);
             AddShadow(panel);
             SetAnchors((RectTransform)panel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, size);
 
