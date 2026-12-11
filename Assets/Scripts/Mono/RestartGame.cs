@@ -3,7 +3,6 @@ using TMPro;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 using UnityEngine.SceneManagement;
 
 namespace Mono
@@ -14,6 +13,7 @@ namespace Mono
         [SerializeField] private TextMeshProUGUI promptText;
         [SerializeField] private float timer;
         [SerializeField] private string sceneToLoad = "MainMenu";
+        [SerializeField] private string tryAgainScene = "MainGameScene";
 
         private float _timeLeft;
         private string _timeWritten;
@@ -62,26 +62,23 @@ namespace Mono
             return true;
         }
 
+        /// <summary>
+        /// A / Space / Enter plays again straight away. B / Esc goes back to the main menu.
+        /// </summary>
         private void ActOnInput()
         {
-            var gamepad = Gamepad.current;
-            if (gamepad is { wasUpdatedThisFrame: true })
+            var keyboard = Keyboard.current;
+            var tryAgain = keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame);
+            var toMenu = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+
+            foreach (var gamepad in Gamepad.all)
             {
-                foreach (var control in gamepad.allControls)
-                {
-                    if (control is ButtonControl { wasPressedThisFrame: true })
-                    {
-                        LoadNextScene();
-                        return;
-                    }
-                }
+                tryAgain |= gamepad.buttonSouth.wasPressedThisFrame || gamepad.startButton.wasPressedThisFrame;
+                toMenu |= gamepad.buttonEast.wasPressedThisFrame;
             }
-            if (Keyboard.current != null &&
-                (Keyboard.current.spaceKey.wasPressedThisFrame ||
-                 Keyboard.current.enterKey.wasPressedThisFrame))
-            {
-                LoadNextScene();
-            }
+
+            if (tryAgain) SceneManager.LoadScene(tryAgainScene);
+            else if (toMenu) LoadNextScene();
         }
         
         private void LoadNextScene() => SceneManager.LoadScene(sceneToLoad);

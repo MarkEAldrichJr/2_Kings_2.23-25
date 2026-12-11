@@ -1,5 +1,6 @@
 using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Common.Scripts;
 using Imported.Samples.Character_Controller._1._3._12.Standard_Characters.ThirdPerson.Scripts;
+using Mono.UI;
 using Unity.Collections;
 using Unity.Entities;
 using UnityEngine;
@@ -53,7 +54,7 @@ namespace Mono
 
         public void OnAttack(InputValue value)
         {
-            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (_timeSinceSpawn < ButtonInputDelay || PauseMenu.BlocksGameplayInput) return;
             if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
 
             inputs.AttackPressed.Set(tick);
@@ -62,7 +63,7 @@ namespace Mono
 
         public void OnDevour(InputValue value)
         {
-            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (_timeSinceSpawn < ButtonInputDelay || PauseMenu.BlocksGameplayInput) return;
             if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
             
             inputs.DevourPressed.Set(tick);
@@ -71,7 +72,7 @@ namespace Mono
         
         public void OnJump(InputValue value)
         {
-            if (_timeSinceSpawn < ButtonInputDelay) return;
+            if (_timeSinceSpawn < ButtonInputDelay || PauseMenu.BlocksGameplayInput) return;
             if (!TryGetInputs(out var inputs) || !TryGetFixedTick(out var tick)) return;
 
             inputs.JumpPressed.Set(tick);

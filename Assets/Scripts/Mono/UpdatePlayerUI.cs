@@ -1,52 +1,93 @@
+using System.Collections.Generic;
 using Component;
+using Component.NPCs;
+using Mono.UI;
 using TMPro;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Mono
 {
+    /// <summary>
+    /// One player's HUD: score, Elisha's marker, the devour and jump prompts, and score pop-ups.
+    /// The layout is built by Tools > 2 Kings > Build UI (UIBuilder) and can be tweaked in the prefab.
+    /// </summary>
     public class UpdatePlayerUI : MonoBehaviour
     {
         [SerializeField] private Camera playerCamera;
         [SerializeField] private Image elishaFace;
+
+        [Header("Score")]
+        [Tooltip("Moved to the outer top corner of this player's view.")]
+        [SerializeField] private RectTransform scorePanel;
         [SerializeField] private TextMeshProUGUI scoreText;
-        [Tooltip("Shows the countdown while the bear is holding a devoured child.")]
-        [SerializeField] private TextMeshProUGUI devourText;
-        [Tooltip("Counts down while the bear cannot jump after a slam. Copied from the devour text if empty.")]
+        [SerializeField] private TextMeshProUGUI playerLabel;
+        [Tooltip("Tinted with this player's color.")]
+        [SerializeField] private Graphic[] playerColored;
+
+        [Header("Prompts")]
+        [SerializeField] private GameObject devourPrompt;
+        [SerializeField] private Image devourRing;
+        [SerializeField] private TextMeshProUGUI devourSecondsText;
+        [SerializeField] private GameObject jumpPrompt;
         [SerializeField] private TextMeshProUGUI jumpCooldownText;
 
+        [Header("Score pop-ups")]
+        [Tooltip("Copied for every pop-up. Kept inactive.")]
+        [SerializeField] private TextMeshProUGUI popupTemplate;
+        [SerializeField] private float popupDuration = 1.1f;
+        [SerializeField] private float popupRise = 140f;
+        [SerializeField] private float popupHeightAboveBear = 2.8f;
+
         [Header("Elisha marker")]
-        [Tooltip("Points from the marker toward Elisha while he is off screen. Made at runtime if empty.")]
+        [Tooltip("Points from the marker toward Elisha while he is off screen.")]
         [SerializeField] private RectTransform elishaArrow;
+        [Tooltip("Pulses red behind the face while children are mocking him.")]
+        [SerializeField] private Image elishaMockedRing;
         [Tooltip("How far in from each edge of this player's view the marker stays, as a fraction of the view. " +
                  "The top is larger so the marker stays clear of the faith bar.")]
         [SerializeField] private float edgeMarginSides = 0.06f;
         [SerializeField] private float edgeMarginBottom = 0.08f;
-        [SerializeField] private float edgeMarginTop = 0.16f;
+        [SerializeField] private float edgeMarginTop = 0.22f;
 
-        private Canvas _playerUICanvas;
+        private struct Popup
+        {
+            public TextMeshProUGUI Text;
+            public Vector2 Start;
+            public float StartTime;
+        }
+
+        private readonly List<Popup> _popups = new();
+        private readonly Stack<TextMeshProUGUI> _popupPool = new();
+
         private RectTransform _playerUICanvasRect;
         private Camera _uiCamera;
         private PlayerReferenceStorage _playerRef;
         private Rect _lastViewportRect;
         private EntityManager _entityManager;
         private EntityQuery _elishaQuery;
-        private int _shownScore = -1;
+        private EntityQuery _mockingQuery;
+        private Color _playerColor;
+        private PlayerScore _lastScore;
+        private bool _hasScore;
         private int _shownSecondsLeft = -1;
         private int _shownCooldownTenths = -1;
 
         private void Awake()
         {
-            _playerUICanvas = elishaFace.canvas;
-            _playerUICanvasRect = _playerUICanvas.GetComponent<RectTransform>();
-            _uiCamera = _playerUICanvas.worldCamera;
+            var canvas = elishaFace.canvas;
+            _playerUICanvasRect = (RectTransform)canvas.transform;
+            _uiCamera = canvas.worldCamera;
             _playerRef = GetComponentInParent<PlayerReferenceStorage>();
-            if (!elishaArrow) elishaArrow = CreateArrow();
-            if (!jumpCooldownText && devourText) jumpCooldownText = CreateJumpCooldownText();
-            elishaArrow.gameObject.SetActive(false);
+
+            if (elishaArrow) elishaArrow.gameObject.SetActive(false);
+            if (devourPrompt) devourPrompt.SetActive(false);
+            if (jumpPrompt) jumpPrompt.SetActive(false);
+            if (popupTemplate) popupTemplate.gameObject.SetActive(false);
         }
 
         private void Start()
@@ -55,41 +96,76 @@ namespace Mono
             _elishaQuery = _entityManager.CreateEntityQuery(
                 new EntityQueryBuilder(Allocator.Temp)
                 .WithAll<LocalTransform, ElishaFaith>());
+            _mockingQuery = _entityManager.CreateEntityQuery(
+                new EntityQueryBuilder(Allocator.Temp)
+                .WithAll<ChildTag, AttackFlag>());
+
+            ApplyPlayerColor();
         }
 
         private void Update()
         {
             MatchViewportToPlayerCamera();
             MoveElishaFaceOverElisha();
-            UpdateScoreAndDevour();
+            UpdateScore();
+            UpdateDevour();
             UpdateJumpCooldown();
+            AnimatePopups();
         }
 
-        private void UpdateScoreAndDevour()
+        private void ApplyPlayerColor()
         {
-            if (!_playerRef || !_entityManager.Exists(_playerRef.Character)) return;
-            var bear = _playerRef.Character;
+            var playerInput = GetComponentInParent<PlayerInput>();
+            var playerIndex = playerInput ? playerInput.playerIndex : 0;
+            _playerColor = UITheme.Current.GetPlayerColor(playerIndex);
 
-            if (scoreText && _entityManager.HasComponent<PlayerScore>(bear))
+            if (playerLabel) playerLabel.text = $"P{playerIndex + 1}";
+            if (playerColored == null) return;
+            foreach (var graphic in playerColored)
+                if (graphic) graphic.color = _playerColor;
+        }
+
+        private bool TryGetBear(out Entity bear)
+        {
+            bear = _playerRef ? _playerRef.Character : Entity.Null;
+            return _playerRef && _entityManager.Exists(bear);
+        }
+
+        private void UpdateScore()
+        {
+            if (!TryGetBear(out var bear) || !_entityManager.HasComponent<PlayerScore>(bear)) return;
+
+            var score = _entityManager.GetComponentData<PlayerScore>(bear);
+            if (_hasScore && score.Score == _lastScore.Score) return;
+
+            if (scoreText) scoreText.text = score.Score.ToString("N0");
+            if (_hasScore) ShowScorePopup(bear, score, _lastScore);
+
+            _lastScore = score;
+            _hasScore = true;
+        }
+
+        private void UpdateDevour()
+        {
+            if (!devourPrompt || !TryGetBear(out var bear) || !_entityManager.HasComponent<BearDevour>(bear)) return;
+
+            var devour = _entityManager.GetComponentData<BearDevour>(bear);
+            var timeLeft = (float)(devour.ExpireTime - World.DefaultGameObjectInjectionWorld.Time.ElapsedTime);
+            var isHolding = devour.HasChild && timeLeft > 0f;
+
+            devourPrompt.SetActive(isHolding);
+            if (!isHolding)
             {
-                var score = _entityManager.GetComponentData<PlayerScore>(bear).Score;
-                if (score != _shownScore)
-                {
-                    _shownScore = score;
-                    scoreText.text = $"Score  {score:N0}";
-                }
+                _shownSecondsLeft = -1;
+                return;
             }
 
-            if (devourText && _entityManager.HasComponent<BearDevour>(bear))
-            {
-                var devour = _entityManager.GetComponentData<BearDevour>(bear);
-                var timeLeft = devour.ExpireTime - World.DefaultGameObjectInjectionWorld.Time.ElapsedTime;
-                var secondsLeft = devour.HasChild ? Mathf.CeilToInt((float)timeLeft) : 0;
-                if (secondsLeft == _shownSecondsLeft) return;
+            if (devourRing) devourRing.fillAmount = devour.HoldTime > 0f ? timeLeft / devour.HoldTime : 0f;
 
-                _shownSecondsLeft = secondsLeft;
-                devourText.text = secondsLeft > 0 ? $"Child loaded! Devour again to fire  ({secondsLeft})" : string.Empty;
-            }
+            var secondsLeft = Mathf.CeilToInt(timeLeft);
+            if (secondsLeft == _shownSecondsLeft || !devourSecondsText) return;
+            _shownSecondsLeft = secondsLeft;
+            devourSecondsText.text = secondsLeft.ToString();
         }
 
         /// <summary>
@@ -97,28 +173,93 @@ namespace Mono
         /// </summary>
         private void UpdateJumpCooldown()
         {
-            if (!jumpCooldownText || !_playerRef || !_entityManager.Exists(_playerRef.Character)) return;
-            if (!_entityManager.HasComponent<BearSlam>(_playerRef.Character)) return;
+            if (!jumpPrompt || !TryGetBear(out var bear) || !_entityManager.HasComponent<BearSlam>(bear)) return;
 
-            var slam = _entityManager.GetComponentData<BearSlam>(_playerRef.Character);
+            var slam = _entityManager.GetComponentData<BearSlam>(bear);
             var timeLeft = slam.JumpLockedUntil - World.DefaultGameObjectInjectionWorld.Time.ElapsedTime;
             var tenthsLeft = timeLeft > 0d ? Mathf.CeilToInt((float)timeLeft * 10f) : 0;
             if (tenthsLeft == _shownCooldownTenths) return;
 
             _shownCooldownTenths = tenthsLeft;
-            jumpCooldownText.text = tenthsLeft > 0 ? $"Jump ready in  {tenthsLeft / 10f:0.0}s" : string.Empty;
+            jumpPrompt.SetActive(tenthsLeft > 0);
+            if (jumpCooldownText) jumpCooldownText.text = $"Jump in {tenthsLeft / 10f:0.0}s";
         }
 
         /// <summary>
-        /// Same font and size as the devour prompt, one line above it.
+        /// "+150 SLAM!" over the bear. The kind of attack is worked out from the points per kill.
         /// </summary>
-        private TextMeshProUGUI CreateJumpCooldownText()
+        private void ShowScorePopup(Entity bear, in PlayerScore score, in PlayerScore last)
         {
-            var text = Instantiate(devourText, devourText.transform.parent);
-            text.name = "Jump Cooldown Text";
-            text.text = string.Empty;
-            text.rectTransform.anchoredPosition += new Vector2(0f, devourText.rectTransform.rect.height);
-            return text;
+            if (!popupTemplate) return;
+
+            var points = score.Score - last.Score;
+            var kills = score.Kills - last.Kills;
+            var barriers = score.BarriersBroken - last.BarriersBroken;
+            if (points <= 0) return;
+
+            var label = GetPopupLabel(points, kills, barriers);
+            var popup = _popupPool.Count > 0 ? _popupPool.Pop() : Instantiate(popupTemplate, popupTemplate.transform.parent);
+            popup.gameObject.SetActive(true);
+            popup.text = $"+{points:N0}<size=70%>\n{label}</size>";
+            popup.color = _playerColor;
+
+            var bearPosition = (Vector3)_entityManager.GetComponentData<LocalTransform>(bear).Position;
+            var start = WorldToCanvas(bearPosition + Vector3.up * popupHeightAboveBear, out _);
+            //Spread pop-ups that land on the same frame so they don't stack on each other.
+            start.x += (_popups.Count % 3 - 1) * 70f;
+
+            _popups.Add(new Popup { Text = popup, Start = start, StartTime = Time.time });
+        }
+
+        private static string GetPopupLabel(int points, int kills, int barriers)
+        {
+            if (barriers > 0) return barriers > 1 ? $"BARRIERS x{barriers}!" : "SMASHED!";
+            if (kills <= 0) return string.Empty;
+
+            var name = (points / kills) switch
+            {
+                ScoreValues.SwipeKill => "SWIPE",
+                ScoreValues.SlamKill => "SLAM",
+                ScoreValues.DevourKill => "CHOMP",
+                ScoreValues.ProjectileKill => "CHILD CANNON",
+                _ => "MAULED"
+            };
+            return kills > 1 ? $"{name} x{kills}!" : $"{name}!";
+        }
+
+        private void AnimatePopups()
+        {
+            for (var i = _popups.Count - 1; i >= 0; i--)
+            {
+                var popup = _popups[i];
+                var t = (Time.time - popup.StartTime) / popupDuration;
+                if (t >= 1f)
+                {
+                    popup.Text.gameObject.SetActive(false);
+                    _popupPool.Push(popup.Text);
+                    _popups.RemoveAt(i);
+                    continue;
+                }
+
+                //Pop in big, settle, then drift up and fade out.
+                var scale = t < 0.12f ? Mathf.Lerp(0.4f, 1.25f, t / 0.12f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((t - 0.12f) / 0.15f));
+                popup.Text.rectTransform.localScale = Vector3.one * scale;
+                popup.Text.rectTransform.anchoredPosition = popup.Start + Vector2.up * (popupRise * (1f - (1f - t) * (1f - t)));
+                popup.Text.alpha = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;
+            }
+        }
+
+        /// <summary>
+        /// Position on this player's canvas, measured from its middle. Mirrored when behind the camera.
+        /// </summary>
+        private Vector2 WorldToCanvas(Vector3 worldPosition, out bool isBehind)
+        {
+            var viewPoint = playerCamera.WorldToViewportPoint(worldPosition);
+            isBehind = viewPoint.z < 0f;
+            var offset = new Vector2(viewPoint.x - 0.5f, viewPoint.y - 0.5f);
+            if (isBehind) offset = -offset;
+            var canvasSize = _playerUICanvasRect.sizeDelta;
+            return new Vector2(offset.x * canvasSize.x, offset.y * canvasSize.y);
         }
 
         /// <summary>
@@ -142,16 +283,14 @@ namespace Mono
         /// </summary>
         private void PlaceScoreInOuterCorner(Rect viewportRect)
         {
-            if (!scoreText) return;
+            if (!scorePanel) return;
 
             var isLeftView = viewportRect.center.x < 0.5f;
-            var rect = scoreText.rectTransform;
             var anchor = new Vector2(isLeftView ? 0f : 1f, 1f);
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = anchor;
-            rect.anchoredPosition = new Vector2(isLeftView ? 40f : -40f, -30f);
-            scoreText.horizontalAlignment = isLeftView ? HorizontalAlignmentOptions.Left : HorizontalAlignmentOptions.Right;
+            scorePanel.anchorMin = anchor;
+            scorePanel.anchorMax = anchor;
+            scorePanel.pivot = anchor;
+            scorePanel.anchoredPosition = new Vector2(isLeftView ? 32f : -32f, -28f);
         }
 
         /// <summary>
@@ -167,15 +306,12 @@ namespace Mono
                 return;
             }
             elishaFace.gameObject.SetActive(true);
+            PulseMockedRing();
 
-            var elishaPos = elishaTransform.Position;
-            elishaPos.y += 4f;
-            var viewPoint = playerCamera.WorldToViewportPoint(elishaPos);
-
-            //Offset from the middle of the view. Behind the camera the projection is mirrored.
-            var offset = new Vector2(viewPoint.x - 0.5f, viewPoint.y - 0.5f);
-            var isBehind = viewPoint.z < 0f;
-            if (isBehind) offset = -offset;
+            var elishaPos = (Vector3)elishaTransform.Position + Vector3.up * 4f;
+            var position = WorldToCanvas(elishaPos, out var isBehind);
+            var canvasSize = _playerUICanvasRect.sizeDelta;
+            var offset = new Vector2(position.x / canvasSize.x, position.y / canvasSize.y);
 
             var minX = edgeMarginSides - 0.5f;
             var maxX = 0.5f - edgeMarginSides;
@@ -193,38 +329,33 @@ namespace Mono
                 if (isBehind || scale < 1f) offset *= scale;
             }
 
-            var canvasSize = _playerUICanvasRect.sizeDelta;
-            elishaFace.rectTransform.anchoredPosition = new Vector2(offset.x * canvasSize.x, offset.y * canvasSize.y);
+            var facePosition = new Vector2(offset.x * canvasSize.x, offset.y * canvasSize.y);
+            elishaFace.rectTransform.anchoredPosition = facePosition;
 
+            if (!elishaArrow) return;
             elishaArrow.gameObject.SetActive(isOffScreen);
             if (!isOffScreen) return;
 
             //Point the arrow from the middle of the view toward Elisha, just outside the face.
-            var direction = new Vector2(offset.x * canvasSize.x, offset.y * canvasSize.y).normalized;
+            var direction = facePosition.normalized;
             var faceRadius = elishaFace.rectTransform.rect.width * 0.5f;
             elishaArrow.anchoredPosition = direction * (faceRadius + elishaArrow.rect.height * 0.35f);
             elishaArrow.localRotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.up, direction));
         }
 
-        /// <summary>
-        /// A gold diamond tucked behind the face, so it reads as the face pointing at Elisha.
-        /// </summary>
-        private RectTransform CreateArrow()
+        private void PulseMockedRing()
         {
-            var arrowRoot = new GameObject("Elisha Arrow", typeof(RectTransform)).GetComponent<RectTransform>();
-            arrowRoot.SetParent(elishaFace.rectTransform, false);
-            arrowRoot.SetAsFirstSibling();
-            arrowRoot.sizeDelta = new Vector2(44f, 44f);
+            if (!elishaMockedRing) return;
 
-            var diamond = new GameObject("Diamond", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            diamond.SetParent(arrowRoot, false);
-            diamond.sizeDelta = new Vector2(36f, 36f);
-            diamond.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            var image = diamond.GetComponent<Image>();
-            image.color = new Color(0.95f, 0.78f, 0.3f);
-            image.raycastTarget = false;
+            var isMocked = !_mockingQuery.IsEmpty;
+            elishaMockedRing.enabled = isMocked;
+            if (!isMocked) return;
 
-            return arrowRoot;
+            var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 8f);
+            elishaMockedRing.rectTransform.localScale = Vector3.one * (1.05f + 0.12f * pulse);
+            var color = UITheme.Current.danger;
+            color.a = 0.55f + 0.45f * pulse;
+            elishaMockedRing.color = color;
         }
     }
 }
