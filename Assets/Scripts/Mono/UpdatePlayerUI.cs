@@ -48,10 +48,13 @@ namespace Mono
         [SerializeField] private RectTransform elishaArrow;
         [Tooltip("Pulses red behind the face while children are mocking him.")]
         [SerializeField] private Image elishaMockedRing;
+        [Tooltip("Under the face while children are mocking him: MOCKED! or MOCKED BY 3!")]
+        [SerializeField] private GameObject mockedLabel;
+        [SerializeField] private TextMeshProUGUI mockedText;
         [Tooltip("How far in from each edge of this player's view the marker stays, as a fraction of the view. " +
                  "The top is larger so the marker stays clear of the faith bar.")]
         [SerializeField] private float edgeMarginSides = 0.06f;
-        [SerializeField] private float edgeMarginBottom = 0.08f;
+        [SerializeField] private float edgeMarginBottom = 0.14f;
         [SerializeField] private float edgeMarginTop = 0.22f;
 
         private struct Popup
@@ -76,6 +79,7 @@ namespace Mono
         private bool _hasScore;
         private int _shownSecondsLeft = -1;
         private int _shownCooldownTenths = -1;
+        private int _shownMocking = -1;
 
         private void Awake()
         {
@@ -331,6 +335,7 @@ namespace Mono
 
             var facePosition = new Vector2(offset.x * canvasSize.x, offset.y * canvasSize.y);
             elishaFace.rectTransform.anchoredPosition = facePosition;
+            KeepMockedLabelInView(facePosition.x, canvasSize.x);
 
             if (!elishaArrow) return;
             elishaArrow.gameObject.SetActive(isOffScreen);
@@ -343,19 +348,44 @@ namespace Mono
             elishaArrow.localRotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.up, direction));
         }
 
+        /// <summary>
+        /// The label is wider than the face, so near the side of the view it slides inward to stay readable.
+        /// </summary>
+        private void KeepMockedLabelInView(float faceX, float canvasWidth)
+        {
+            if (!mockedLabel) return;
+            var label = (RectTransform)mockedLabel.transform;
+            var limit = canvasWidth * 0.5f - label.rect.width * 0.5f - 12f;
+            var labelX = Mathf.Clamp(faceX, -limit, limit);
+            label.anchoredPosition = new Vector2(labelX - faceX, label.anchoredPosition.y);
+        }
+
+        /// <summary>
+        /// Red ring and label on Elisha's marker while children are mocking him. It moves with him,
+        /// so it never sits on top of the fixed parts of the HUD.
+        /// </summary>
         private void PulseMockedRing()
         {
-            if (!elishaMockedRing) return;
-
-            var isMocked = !_mockingQuery.IsEmpty;
-            elishaMockedRing.enabled = isMocked;
-            if (!isMocked) return;
-
+            var mocking = _mockingQuery.CalculateEntityCount();
+            var isMocked = mocking > 0;
             var pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 8f);
-            elishaMockedRing.rectTransform.localScale = Vector3.one * (1.05f + 0.12f * pulse);
-            var color = UITheme.Current.danger;
-            color.a = 0.55f + 0.45f * pulse;
-            elishaMockedRing.color = color;
+
+            if (elishaMockedRing)
+            {
+                elishaMockedRing.enabled = isMocked;
+                elishaMockedRing.rectTransform.localScale = Vector3.one * (1.05f + 0.12f * pulse);
+                var color = UITheme.Current.danger;
+                color.a = 0.55f + 0.45f * pulse;
+                elishaMockedRing.color = color;
+            }
+
+            if (!mockedLabel) return;
+            if (isMocked) mockedLabel.transform.localScale = Vector3.one * (1f + 0.06f * pulse);
+            if (mocking == _shownMocking) return;
+
+            _shownMocking = mocking;
+            mockedLabel.SetActive(isMocked);
+            if (mockedText) mockedText.text = mocking > 1 ? $"MOCKED BY {mocking}!" : "MOCKED!";
         }
     }
 }

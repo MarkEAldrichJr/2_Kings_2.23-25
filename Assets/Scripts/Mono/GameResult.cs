@@ -17,6 +17,10 @@ namespace Mono
             public int Score;
             public int Kills;
             public int BarriersBroken;
+            public int SwipeKills;
+            public int SlamKills;
+            public int DevourKills;
+            public int ProjectileKills;
         }
 
         public static bool HasResult { get; private set; }
@@ -39,7 +43,11 @@ namespace Mono
                     PlayerIndex = score.PlayerIndex,
                     Score = score.Score,
                     Kills = score.Kills,
-                    BarriersBroken = score.BarriersBroken
+                    BarriersBroken = score.BarriersBroken,
+                    SwipeKills = score.SwipeKills,
+                    SlamKills = score.SlamKills,
+                    DevourKills = score.DevourKills,
+                    ProjectileKills = score.ProjectileKills
                 });
             }
             PlayerResults.Sort((a, b) => a.PlayerIndex.CompareTo(b.PlayerIndex));

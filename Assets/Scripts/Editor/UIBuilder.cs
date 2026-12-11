@@ -53,6 +53,15 @@ namespace EditorTools
 
         #region Theme
 
+        /// <summary>
+        /// The theme asset, built first if it doesn't exist yet.
+        /// </summary>
+        public static UITheme LoadTheme()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<UITheme>(ThemePath);
+            return theme ? theme : BuildTheme();
+        }
+
         public static UITheme BuildTheme()
         {
             Directory.CreateDirectory(SpritesFolder);
@@ -161,6 +170,15 @@ namespace EditorTools
             var mockedRing = NewImage(face.transform, "Mocked Ring", _theme.ringSprite, _theme.danger);
             Centered(mockedRing.rectTransform, Vector2.zero, new Vector2(150f, 150f));
             mockedRing.enabled = false;
+            DestroyChild(face.transform, "Mocked Label");
+            var mockedLabel = Panel(face.transform, "Mocked Label", Corner(0.5f, 0f), Corner(0.5f, 0f), new Vector2(0f, -30f),
+                new Vector2(230f, 44f), _theme.danger);
+            mockedLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
+            var mockedText = NewText(mockedLabel.transform, "Text", "MOCKED!", _theme.titleFont, 32f, _theme.text,
+                TextAlignmentOptions.Center);
+            Stretch(mockedText.rectTransform);
+            mockedLabel.gameObject.SetActive(false);
+
             var arrow = new GameObject("Elisha Arrow", typeof(RectTransform)).GetComponent<RectTransform>();
             arrow.SetParent(face.transform, false);
             arrow.SetAsFirstSibling();
@@ -224,6 +242,9 @@ namespace EditorTools
             so.FindProperty("popupTemplate").objectReferenceValue = popup;
             so.FindProperty("elishaArrow").objectReferenceValue = arrow;
             so.FindProperty("elishaMockedRing").objectReferenceValue = mockedRing;
+            so.FindProperty("mockedLabel").objectReferenceValue = mockedLabel.gameObject;
+            so.FindProperty("mockedText").objectReferenceValue = mockedText;
+            so.FindProperty("edgeMarginBottom").floatValue = 0.14f;
             so.FindProperty("edgeMarginTop").floatValue = 0.22f;
             so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -320,12 +341,8 @@ namespace EditorTools
                 tick.rectTransform.sizeDelta = new Vector2(3f, -8f);
             }
 
-            //Over the middle of the bar: the bar is what the mocking is draining.
-            var mocked = Panel(sliderRect, "Mocked Tag", Corner(0.5f, 0.5f), Corner(0.5f, 0.5f), Vector2.zero,
-                new Vector2(270f, 50f), _theme.danger);
-            var mockedText = NewText(mocked.transform, "Text", "MOCKED!", _theme.titleFont, 34f, _theme.text,
-                TextAlignmentOptions.Center);
-            Stretch(mockedText.rectTransform);
+            //Builds before this one put the mocking warning on the bar. It is on Elisha's marker now.
+            DestroyChild(sliderRect, "Mocked Tag");
 
             //Trail progress.
             var strip = Panel(top, "Trail Strip", Corner(0.5f, 1f), Corner(0.5f, 1f), new Vector2(0f, -88f), new Vector2(700f, 54f));
@@ -366,7 +383,7 @@ namespace EditorTools
             Stretch(elishaFace.rectTransform, new Vector2(3f, 3f), new Vector2(-3f, -3f));
             elishaFace.preserveAspect = true;
 
-            var kills = NewText(top, "Kill Count", "0 of 42 children mauled", _theme.bodyFont, 28f, _theme.text,
+            var kills = NewText(top, "Kill Count", "0 children mauled", _theme.bodyFont, 28f, _theme.text,
                 TextAlignmentOptions.Center);
             kills.rectTransform.anchorMin = kills.rectTransform.anchorMax = kills.rectTransform.pivot = new Vector2(0.5f, 1f);
             kills.rectTransform.anchoredPosition = new Vector2(0f, -146f);
@@ -400,8 +417,6 @@ namespace EditorTools
             so.FindProperty("hudRoot").objectReferenceValue = top.gameObject;
             so.FindProperty("faithSlider").objectReferenceValue = slider;
             so.FindProperty("sliderImage").objectReferenceValue = fill;
-            so.FindProperty("mockedTag").objectReferenceValue = mocked.gameObject;
-            so.FindProperty("mockedText").objectReferenceValue = mockedText;
             so.FindProperty("killCountText").objectReferenceValue = kills;
             so.ApplyModifiedPropertiesWithoutUndo();
         }

@@ -11,6 +11,12 @@ namespace Component
         public int Score;
         public int Kills;
         public int BarriersBroken;
+
+        //Kills by attack, for the victory screen's awards.
+        public int SwipeKills;
+        public int SlamKills;
+        public int DevourKills;
+        public int ProjectileKills;
     }
 
     public static class ScoreValues

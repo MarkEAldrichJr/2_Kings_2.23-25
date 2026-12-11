@@ -1,11 +1,12 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Mono
 {
     /// <summary>
-    /// Applies the graphics options to this scene: shadows on the listed lights and the
-    /// post-processing volume. Lives in the game scene.
+    /// Applies the graphics options to this scene: shadows on the listed lights, the
+    /// post-processing volume and its motion blur. Lives in the game scene.
     /// </summary>
     public class GraphicsSettingsApplier : MonoBehaviour
     {
@@ -37,8 +38,12 @@ namespace Mono
                 shadowLights[i].shadows = GameSettings.ShadowsEnabled ? _originalShadows[i] : LightShadows.None;
             }
 
-            if (postProcessingVolume)
-                postProcessingVolume.enabled = GameSettings.PostProcessingEnabled;
+            if (!postProcessingVolume) return;
+            postProcessingVolume.enabled = GameSettings.PostProcessingEnabled;
+
+            //profile, not sharedProfile: this run's copy, so the asset itself is left alone.
+            if (postProcessingVolume.profile.TryGet<MotionBlur>(out var motionBlur))
+                motionBlur.active = GameSettings.MotionBlurEnabled;
         }
     }
 }

@@ -174,6 +174,19 @@ namespace Systems.Player
             score.Score += points;
             score.Kills += kills;
             score.BarriersBroken += barriersBroken;
+
+            //Every attack scores a different amount per kill, so that says which attack it was.
+            if (kills > 0)
+            {
+                switch ((points - barriersBroken * ScoreValues.BarrierBroken) / kills)
+                {
+                    case ScoreValues.SwipeKill: score.SwipeKills += kills; break;
+                    case ScoreValues.SlamKill: score.SlamKills += kills; break;
+                    case ScoreValues.DevourKill: score.DevourKills += kills; break;
+                    case ScoreValues.ProjectileKill: score.ProjectileKills += kills; break;
+                }
+            }
+
             entityManager.SetComponentData(bear, score);
         }
 

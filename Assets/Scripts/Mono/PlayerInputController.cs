@@ -48,7 +48,9 @@ namespace Mono
         {
             if (!TryGetInputs(out var inputs)) return;
 
-            inputs.CameraLookInput = value.Get<Vector2>();
+            var look = value.Get<Vector2>() * GameSettings.LookSensitivity;
+            if (GameSettings.InvertLookY) look.y = -look.y;
+            inputs.CameraLookInput = look;
             _entityManager.SetComponentData(_playerRef.Player, inputs);
         }
 

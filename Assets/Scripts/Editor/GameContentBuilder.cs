@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using Authoring;
 using Mono;
+using Mono.UI;
 using Systems.General;
 using TMPro;
 using Unity.Physics.Authoring;
@@ -61,10 +62,10 @@ namespace EditorTools
             BuildBarriers();
             BuildCityGate();
             BuildBearAnimator();
-            SetUpPlayerPrefab();
             BuildMenuScene();
             BuildVictoryScene();
             SetUpBuildSettings();
+            Log.Append(UIBuilder.BuildAll());
 
             AssetDatabase.SaveAssets();
             return Log.ToString();
@@ -595,33 +596,6 @@ namespace EditorTools
 
         #endregion
 
-        #region Player prefab
-
-        private static void SetUpPlayerPrefab()
-        {
-            var root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
-            var playerUI = root.GetComponentInChildren<UpdatePlayerUI>(true);
-            var canvas = playerUI.transform;
-
-            var score = FindOrCreateText(canvas, "Score Text", "0", 54f, TextAlignmentOptions.TopRight);
-            SetAnchors(score.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -30f), new Vector2(500f, 80f));
-
-            var devour = FindOrCreateText(canvas, "Devour Text", string.Empty, 36f, TextAlignmentOptions.Bottom);
-            SetAnchors(devour.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(1000f, 80f));
-
-            var serialized = new SerializedObject(playerUI);
-            serialized.FindProperty("scoreText").objectReferenceValue = score;
-            serialized.FindProperty("devourText").objectReferenceValue = devour;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-
-            var hasDevourAction = root.GetComponent<PlayerInput>().actions.FindAction("Devour") != null;
-            PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
-            PrefabUtility.UnloadPrefabContents(root);
-            Log.AppendLine($"Player prefab: score and devour text added. Devour input action found: {hasDevourAction}");
-        }
-
-        #endregion
-
         #region Scene wiring
 
         /// <summary>
@@ -766,10 +740,13 @@ namespace EditorTools
 
         #region Menu and victory scenes
 
-        //Fully opaque: in linear color space even a few percent of the splash art shows through.
-        private static readonly Color PanelColor = new(0.08f, 0.06f, 0.04f, 1f);
-        private static readonly Color ButtonColor = new(0.3f, 0.2f, 0.1f, 1f);
-        private static readonly Color Gold = new(0.95f, 0.78f, 0.3f);
+        private const string BearModelPath = "Assets/Imported/Blink/Art/Animals/Stylized/Bear/Bear_Prefabs/Bear_4.prefab";
+        private const string FontsFolder = "Assets/Art/TextMesh Pro/Examples & Extras/Resources/Fonts & Materials/";
+
+        //The menu and victory screens use the shared UI style.
+        private static UITheme Theme => _theme ? _theme : _theme = UIBuilder.LoadTheme();
+        private static UITheme _theme;
+        private static Color Gold => Theme.gold;
         private static Scene _previousActiveScene;
 
         private const string VerseText =
@@ -780,48 +757,112 @@ namespace EditorTools
             "<sup>25</sup> From there he went on to Mount Carmel, and from there he returned to Samaria.\n" +
             "<align=right><size=75%><i>2 Kings 2:23\u201325, English Standard Version</i></size></align>";
 
+        private const string Tagline = "Two she-bears. Forty-two boys. One very bald prophet.";
+
+        private const string HowToPlay =
+            "Elisha walks the road to Bethel on his own. Children pour out of the woods to mock him, and " +
+            "every jeer drains his <b>faith</b>. You are the she-bears: keep the children off him and smash " +
+            "the barriers in his way. Halfway along, the gate of Bethel rises at the end of the trail. " +
+            "Get him there before his faith runs out.";
+
+        private const string ControlsTable =
+            "<b><color=#F9CC40>Action<pos=30%>Gamepad<pos=62%>Keyboard and mouse</color></b>\n" +
+            "Move<pos=30%>Left stick<pos=62%>WASD / Arrows\n" +
+            "Look<pos=30%>Right stick<pos=62%>Mouse\n" +
+            "Attack<pos=30%>RT<pos=62%>Left click\n" +
+            "Jump<pos=30%>A<pos=62%>Space\n" +
+            "Slam<pos=30%>Attack in the air<pos=62%>Attack in the air\n" +
+            "Devour<pos=30%>X<pos=62%>E / Right click\n" +
+            "Fire child<pos=30%>Devour again within 5 s<pos=62%>Devour again within 5 s\n" +
+            "Pause<pos=30%>Start<pos=62%>Esc\n" +
+            "Join<pos=30%>Any button<pos=62%>Any key";
+
         private static void BuildMenuScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-            var canvas = CreateSceneBasics(scene, new Color(0.1f, 0.08f, 0.06f));
+            var canvas = CreateSceneBasics(scene, new Color(0.09f, 0.06f, 0.04f));
+            AddMenuBear();
 
-            var title = CreateText(canvas, "Title", "2 Kings 2:23-25", 110f, TextAlignmentOptions.Center);
-            title.color = Gold;
-            SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(1600f, 140f));
+            //The logo: the reference in Bangers, with a tagline under it.
+            var title = CreateText(canvas, "Title", "2 KINGS 2:23\u201325", 160f, TextAlignmentOptions.Left);
+            UseTitleFont(title, Gold);
+            SetAnchors(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(110f, -40f), new Vector2(1300f, 190f));
+            var tagline = CreateText(canvas, "Tagline", Tagline, 42f, TextAlignmentOptions.Left);
+            tagline.color = Theme.text;
+            SetAnchors(tagline.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(118f, -220f), new Vector2(1300f, 60f));
 
-            //The same translation as the join screen in the game scene, with the reference under the verse.
-            var verse = CreateText(canvas, "Verse", VerseText, 38f, TextAlignmentOptions.TopLeft);
-            verse.lineSpacing = 8f;
-            SetAnchors(verse.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -250f), new Vector2(1500f, 400f));
-
-            var mainPanel = CreatePanel(canvas, "Main Panel", new Vector2(520f, 380f), new Vector2(0f, -320f));
+            var mainPanel = CreatePanel(canvas, "Main Panel", new Vector2(440f, 480f), new Vector2(-620f, -40f));
             var play = CreateButton(mainPanel, "Play Button", "Play");
+            var controls = CreateButton(mainPanel, "Controls Button", "Controls");
             var options = CreateButton(mainPanel, "Options Button", "Options");
             var quit = CreateButton(mainPanel, "Quit Button", "Quit");
 
-            var optionsPanel = CreatePanel(canvas, "Options Panel", new Vector2(900f, 720f), new Vector2(0f, -150f));
-            var heading = CreateText(optionsPanel, "Heading", "Options", 56f, TextAlignmentOptions.Center);
-            heading.color = Gold;
+            //The same translation as the join screen in the game scene, with the reference under the verse.
+            var verse = CreateText(canvas, "Verse", VerseText, 30f, TextAlignmentOptions.TopLeft);
+            verse.color = Theme.text;
+            verse.lineSpacing = 6f;
+            verse.textWrappingMode = TextWrappingModes.Normal;
+            SetAnchors(verse.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(620f, -310f), new Vector2(640f, 600f));
+
+            //Controls and how to play.
+            var controlsPanel = CreatePanel(canvas, "Controls Panel", new Vector2(1180f, 760f), new Vector2(-300f, -125f));
+            var controlsHeading = CreateText(controlsPanel, "Heading", "HOW TO PLAY", 60f, TextAlignmentOptions.Center);
+            UseTitleFont(controlsHeading, Gold);
+            controlsHeading.gameObject.AddComponent<LayoutElement>().preferredHeight = 70f;
+            var howTo = CreateText(controlsPanel, "How To Play", HowToPlay, 28f, TextAlignmentOptions.TopLeft);
+            howTo.color = Theme.text;
+            howTo.textWrappingMode = TextWrappingModes.Normal;
+            howTo.gameObject.AddComponent<LayoutElement>().preferredHeight = 150f;
+            var table = CreateText(controlsPanel, "Controls Table", ControlsTable, 28f, TextAlignmentOptions.TopLeft);
+            table.color = Theme.text;
+            table.lineSpacing = 8f;
+            table.gameObject.AddComponent<LayoutElement>().preferredHeight = 350f;
+            var controlsBack = CreateButton(controlsPanel, "Back Button", "Back");
+
+            //Options in two columns.
+            var optionsPanel = CreatePanel(canvas, "Options Panel", new Vector2(1240f, 760f), new Vector2(-300f, -125f));
+            var heading = CreateText(optionsPanel, "Heading", "OPTIONS", 60f, TextAlignmentOptions.Center);
+            UseTitleFont(heading, Gold);
             heading.gameObject.AddComponent<LayoutElement>().preferredHeight = 70f;
-            var masterVolume = CreateSliderRow(optionsPanel, "Master volume");
-            var musicVolume = CreateSliderRow(optionsPanel, "Music volume");
-            var shadows = CreateToggleRow(optionsPanel, "Shadows");
-            var postProcessing = CreateToggleRow(optionsPanel, "Post-processing");
-            var ragdolls = CreateToggleRow(optionsPanel, "Ragdolls");
-            var particles = CreateToggleRow(optionsPanel, "Particle effects");
+            var columns = CreateColumns(optionsPanel, out var left, out var right);
+            columns.gameObject.AddComponent<LayoutElement>().preferredHeight = 500f;
+
+            CreateColumnHeading(left, "SOUND AND CAMERA");
+            var masterVolume = CreateSliderRow(left, "Master volume");
+            var musicVolume = CreateSliderRow(left, "Music volume");
+            var lookSensitivity = CreateSliderRow(left, "Look sensitivity");
+            var invertLookY = CreateToggleRow(left, "Invert look Y");
+            invertLookY.isOn = false;
+
+            CreateColumnHeading(right, "DISPLAY AND EFFECTS");
+            var fullscreen = CreateToggleRow(right, "Fullscreen");
+            var vSync = CreateToggleRow(right, "V-Sync");
+            var shadows = CreateToggleRow(right, "Shadows");
+            var postProcessing = CreateToggleRow(right, "Post-processing");
+            var motionBlur = CreateToggleRow(right, "Motion blur");
+            var ragdolls = CreateToggleRow(right, "Ragdolls");
+            var particles = CreateToggleRow(right, "Particle effects");
             var back = CreateButton(optionsPanel, "Back Button", "Back");
 
             var menu = new SerializedObject(canvas.gameObject.AddComponent<MainMenu>());
             menu.FindProperty("verseText").objectReferenceValue = verse.gameObject;
             menu.FindProperty("mainPanel").objectReferenceValue = mainPanel.gameObject;
             menu.FindProperty("playButton").objectReferenceValue = play;
+            menu.FindProperty("controlsButton").objectReferenceValue = controls;
             menu.FindProperty("optionsButton").objectReferenceValue = options;
             menu.FindProperty("quitButton").objectReferenceValue = quit;
+            menu.FindProperty("controlsPanel").objectReferenceValue = controlsPanel.gameObject;
+            menu.FindProperty("controlsBackButton").objectReferenceValue = controlsBack;
             menu.FindProperty("optionsPanel").objectReferenceValue = optionsPanel.gameObject;
             menu.FindProperty("masterVolumeSlider").objectReferenceValue = masterVolume;
             menu.FindProperty("musicVolumeSlider").objectReferenceValue = musicVolume;
+            menu.FindProperty("lookSensitivitySlider").objectReferenceValue = lookSensitivity;
+            menu.FindProperty("invertLookYToggle").objectReferenceValue = invertLookY;
+            menu.FindProperty("fullscreenToggle").objectReferenceValue = fullscreen;
+            menu.FindProperty("vSyncToggle").objectReferenceValue = vSync;
             menu.FindProperty("shadowsToggle").objectReferenceValue = shadows;
             menu.FindProperty("postProcessingToggle").objectReferenceValue = postProcessing;
+            menu.FindProperty("motionBlurToggle").objectReferenceValue = motionBlur;
             menu.FindProperty("ragdollsToggle").objectReferenceValue = ragdolls;
             menu.FindProperty("particlesToggle").objectReferenceValue = particles;
             menu.FindProperty("backButton").objectReferenceValue = back;
@@ -834,30 +875,80 @@ namespace EditorTools
             Log.AppendLine($"Menu scene: {MenuScenePath}");
         }
 
+        /// <summary>
+        /// A she-bear standing to the right of the menu, idling, lit from the front.
+        /// </summary>
+        private static void AddMenuBear()
+        {
+            var lightObject = new GameObject("Key Light");
+            var light = lightObject.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(1f, 0.92f, 0.8f);
+            light.intensity = 1.6f;
+            light.shadows = LightShadows.Soft;
+            lightObject.transform.rotation = Quaternion.Euler(28f, 200f, 0f);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.42f, 0.34f, 0.28f);
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(BearModelPath);
+            if (model == null)
+            {
+                Log.AppendLine($"Menu scene: no bear model at {BearModelPath}");
+                return;
+            }
+
+            var bear = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            bear.name = "Menu Bear";
+            bear.transform.SetPositionAndRotation(new Vector3(3.1f, -1.35f, 6.2f), Quaternion.Euler(0f, 215f, 0f));
+            bear.transform.localScale = Vector3.one * 1.25f;
+            var animator = bear.GetComponentInChildren<Animator>();
+            if (animator != null)
+            {
+                animator.runtimeAnimatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(BearAnimatorPath);
+                animator.applyRootMotion = false;
+            }
+        }
+
         private static void BuildVictoryScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-            var canvas = CreateSceneBasics(scene, new Color(0.16f, 0.2f, 0.3f));
+            var canvas = CreateSceneBasics(scene, new Color(0.13f, 0.08f, 0.05f));
 
-            var title = CreateText(canvas, "Title", "Elisha reached Bethel", 100f, TextAlignmentOptions.Center);
-            title.color = Gold;
-            SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(1700f, 130f));
+            var title = CreateText(canvas, "Title", "ELISHA REACHED BETHEL!", 120f, TextAlignmentOptions.Center);
+            UseTitleFont(title, Gold);
+            SetAnchors(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(1800f, 150f));
 
-            var subtitle = CreateText(canvas, "Subtitle", "The bears' work is done.", 44f, TextAlignmentOptions.Center);
-            SetAnchors(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1700f, 70f));
+            var subtitle = CreateText(canvas, "Subtitle", "The bears' work is done. Here is how they did.", 40f, TextAlignmentOptions.Center);
+            subtitle.color = Theme.text;
+            SetAnchors(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -185f), new Vector2(1700f, 60f));
 
-            var tallyPanel = CreatePanel(canvas, "Tally Panel", new Vector2(1100f, 560f), new Vector2(0f, -60f));
-            UnityEngine.Object.DestroyImmediate(tallyPanel.GetComponent<VerticalLayoutGroup>());
-            var tally = CreateText(tallyPanel, "Tally Text", string.Empty, 44f, TextAlignmentOptions.Top);
-            Stretch(tally.rectTransform, 30f);
+            //The cards sit in a row; ScoreTallyUI copies the template once per player.
+            var cards = CreateUIObject("Cards", canvas);
+            SetAnchors((RectTransform)cards.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1800f, 580f));
+            var row = cards.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 40f;
+            row.childAlignment = TextAnchor.MiddleCenter;
+            row.childControlWidth = false;
+            row.childControlHeight = false;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = false;
+            var template = CreateVictoryCard(cards.transform);
 
-            var timer = CreateText(canvas, "Timer Text", string.Empty, 40f, TextAlignmentOptions.Center);
-            SetAnchors(timer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(300f, 60f));
-            var prompt = CreateText(canvas, "Prompt Text", "Press any BUTTON to continue", 40f, TextAlignmentOptions.Center);
-            SetAnchors(prompt.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(1200f, 60f));
+            var total = CreateText(canvas, "Total Text", string.Empty, 72f, TextAlignmentOptions.Center);
+            UseTitleFont(total, Theme.text);
+            SetAnchors(total.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(1400f, 90f));
+
+            var timer = CreateText(canvas, "Timer Text", string.Empty, 48f, TextAlignmentOptions.Center);
+            UseTitleFont(timer, Gold);
+            SetAnchors(timer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(300f, 70f));
+            var prompt = CreateText(canvas, "Prompt Text",
+                $"{Theme.Highlight("A / Space")}  Play again          {Theme.Highlight("B / Esc")}  Main menu", 52f, TextAlignmentOptions.Center);
+            UseTitleFont(prompt, Theme.text);
+            SetAnchors(prompt.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(1400f, 70f));
 
             var tallyUI = new SerializedObject(canvas.gameObject.AddComponent<ScoreTallyUI>());
-            tallyUI.FindProperty("tallyText").objectReferenceValue = tally;
+            tallyUI.FindProperty("cardTemplate").objectReferenceValue = template;
+            tallyUI.FindProperty("totalText").objectReferenceValue = total;
             tallyUI.ApplyModifiedPropertiesWithoutUndo();
 
             var restart = new SerializedObject(canvas.gameObject.AddComponent<RestartGame>());
@@ -869,6 +960,116 @@ namespace EditorTools
 
             SaveAndClose(scene, VictoryScenePath);
             Log.AppendLine($"Victory scene: {VictoryScenePath}");
+        }
+
+        /// <summary>
+        /// A card: a header in the player's color, the score, what they did, and a slot for the award stamp.
+        /// </summary>
+        private static VictoryCard CreateVictoryCard(Transform parent)
+        {
+            var cardObject = CreateUIObject("Card Template", parent);
+            ((RectTransform)cardObject.transform).sizeDelta = new Vector2(400f, 560f);
+            var background = cardObject.AddComponent<Image>();
+            StyleRounded(background, Theme.panel);
+            AddShadow(cardObject);
+            var card = cardObject.AddComponent<VictoryCard>();
+
+            var header = CreateUIObject("Header", cardObject.transform).AddComponent<Image>();
+            StyleRounded(header, Theme.GetPlayerColor(0));
+            SetAnchors(header.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(400f, 84f));
+            card.header = header;
+            card.playerLabel = CreateText(header.transform, "Player Label", "PLAYER 1", 54f, TextAlignmentOptions.Center);
+            UseTitleFont(card.playerLabel, Theme.panel);
+            Stretch(card.playerLabel.rectTransform);
+
+            card.scoreText = CreateText(cardObject.transform, "Score", "0", 96f, TextAlignmentOptions.Center);
+            UseTitleFont(card.scoreText, Theme.text);
+            SetAnchors(card.scoreText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(380f, 110f));
+
+            card.statsText = CreateText(cardObject.transform, "Stats", string.Empty, 28f, TextAlignmentOptions.Top);
+            card.statsText.color = Theme.text;
+            card.statsText.lineSpacing = 6f;
+            SetAnchors(card.statsText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -214f), new Vector2(380f, 170f));
+
+            var award = CreateUIObject("Award", cardObject.transform).AddComponent<Image>();
+            StyleRounded(award, Theme.gold);
+            AddShadow(award.gameObject);
+            SetAnchors(award.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(360f, 140f));
+            card.award = award.rectTransform;
+            card.awardTitle = CreateText(award.transform, "Title", "TOP BEAR", 46f, TextAlignmentOptions.Center);
+            UseTitleFont(card.awardTitle, Theme.panel);
+            //Long award names shrink to one line instead of running into the line under them.
+            card.awardTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            card.awardTitle.enableAutoSizing = true;
+            card.awardTitle.fontSizeMin = 26f;
+            card.awardTitle.fontSizeMax = 46f;
+            SetAnchors(card.awardTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(340f, 60f));
+            card.awardLine = CreateText(award.transform, "Line", string.Empty, 22f, TextAlignmentOptions.Top);
+            card.awardLine.color = Theme.panel;
+            card.awardLine.textWrappingMode = TextWrappingModes.Normal;
+            SetAnchors(card.awardLine.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(330f, 60f));
+
+            cardObject.SetActive(false);
+            return card;
+        }
+
+        private static void UseTitleFont(TMP_Text text, Color color)
+        {
+            text.font = Theme.titleFont;
+            text.color = color;
+            var shadow = AssetDatabase.LoadAssetAtPath<Material>(FontsFolder + "Bangers SDF - Drop Shadow.mat");
+            if (shadow != null) text.fontSharedMaterial = shadow;
+        }
+
+        private static void StyleRounded(Image image, Color color)
+        {
+            image.sprite = Theme.panelSprite;
+            image.type = Image.Type.Sliced;
+            image.color = color;
+        }
+
+        private static void AddShadow(GameObject target)
+        {
+            var shadow = target.AddComponent<Shadow>();
+            shadow.effectColor = Theme.shadow;
+            shadow.effectDistance = new Vector2(5f, -5f);
+        }
+
+        /// <summary>
+        /// Two side-by-side columns for option rows.
+        /// </summary>
+        private static Transform CreateColumns(Transform parent, out Transform left, out Transform right)
+        {
+            var columns = CreateUIObject("Columns", parent);
+            var row = columns.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 50f;
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = true;
+            row.childForceExpandHeight = true;
+            left = CreateColumn(columns.transform, "Left Column");
+            right = CreateColumn(columns.transform, "Right Column");
+            return columns.transform;
+        }
+
+        private static Transform CreateColumn(Transform parent, string name)
+        {
+            var column = CreateUIObject(name, parent);
+            var layout = column.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childAlignment = TextAnchor.UpperLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            return column.transform;
+        }
+
+        private static void CreateColumnHeading(Transform column, string text)
+        {
+            var heading = CreateText(column, "Heading", text, 34f, TextAlignmentOptions.MidlineLeft);
+            UseTitleFont(heading, Theme.mutedText);
+            heading.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
         }
 
         /// <summary>
@@ -911,7 +1112,8 @@ namespace EditorTools
         private static Transform CreatePanel(Transform parent, string name, Vector2 size, Vector2 position)
         {
             var panel = CreateUIObject(name, parent);
-            panel.AddComponent<Image>().color = PanelColor;
+            StyleRounded(panel.AddComponent<Image>(), Theme.panel);
+            AddShadow(panel);
             SetAnchors((RectTransform)panel.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, size);
 
             var layout = panel.AddComponent<VerticalLayoutGroup>();
@@ -928,18 +1130,19 @@ namespace EditorTools
         private static Button CreateButton(Transform parent, string name, string label)
         {
             var buttonObject = CreateUIObject(name, parent);
-            buttonObject.AddComponent<Image>().color = Color.white;
+            StyleRounded(buttonObject.AddComponent<Image>(), Color.white);
             buttonObject.AddComponent<LayoutElement>().preferredHeight = 90f;
 
             var button = buttonObject.AddComponent<Button>();
             var colors = button.colors;
-            colors.normalColor = ButtonColor;
-            colors.highlightedColor = ButtonColor * 1.5f;
-            colors.selectedColor = Gold * 0.7f;
-            colors.pressedColor = Gold;
+            colors.normalColor = Theme.brown;
+            colors.highlightedColor = Color.Lerp(Theme.brown, Gold, 0.35f);
+            colors.selectedColor = Gold;
+            colors.pressedColor = Theme.goldDark;
             button.colors = colors;
 
-            var text = CreateText(buttonObject.transform, "Label", label, 48f, TextAlignmentOptions.Center);
+            var text = CreateText(buttonObject.transform, "Label", label.ToUpperInvariant(), 54f, TextAlignmentOptions.Center);
+            UseTitleFont(text, Theme.text);
             Stretch(text.rectTransform);
             return button;
         }
@@ -952,7 +1155,7 @@ namespace EditorTools
             SetLayerRecursively(sliderObject, row.gameObject.layer);
 
             var element = sliderObject.AddComponent<LayoutElement>();
-            element.preferredWidth = 420f;
+            element.preferredWidth = 240f;
             element.preferredHeight = 40f;
 
             var slider = sliderObject.GetComponent<Slider>();
@@ -975,7 +1178,7 @@ namespace EditorTools
             if (legacyLabel != null) UnityEngine.Object.DestroyImmediate(legacyLabel.gameObject);
 
             var element = toggleObject.AddComponent<LayoutElement>();
-            element.preferredWidth = 420f;
+            element.preferredWidth = 240f;
             element.preferredHeight = 44f;
 
             var toggle = toggleObject.GetComponent<Toggle>();
@@ -1001,9 +1204,9 @@ namespace EditorTools
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
-            var text = CreateText(row.transform, "Label", label, 38f, TextAlignmentOptions.MidlineLeft);
+            var text = CreateText(row.transform, "Label", label, 32f, TextAlignmentOptions.MidlineLeft);
             var element = text.gameObject.AddComponent<LayoutElement>();
-            element.preferredWidth = 360f;
+            element.preferredWidth = 300f;
             element.preferredHeight = 50f;
             return row.transform;
         }
@@ -1286,7 +1489,8 @@ namespace EditorTools
             label.text = text;
             label.fontSize = size;
             label.alignment = alignment;
-            label.color = Color.white;
+            label.font = Theme.bodyFont;
+            label.color = Theme.text;
             label.raycastTarget = false;
             return label;
         }

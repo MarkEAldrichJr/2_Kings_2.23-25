@@ -14,6 +14,14 @@ namespace Mono
         private const string PostProcessingKey = "Options.PostProcessing";
         private const string RagdollsKey = "Options.Ragdolls";
         private const string ParticlesKey = "Options.Particles";
+        private const string LookSensitivityKey = "Options.LookSensitivity";
+        private const string InvertLookYKey = "Options.InvertLookY";
+        private const string MotionBlurKey = "Options.MotionBlur";
+        private const string FullscreenKey = "Options.Fullscreen";
+        private const string VSyncKey = "Options.VSync";
+
+        public const float MinLookSensitivity = 0.25f;
+        public const float MaxLookSensitivity = 3f;
 
         public static float MasterVolume { get; private set; } = 1f;
         public static float MusicVolume { get; private set; } = 1f;
@@ -21,6 +29,12 @@ namespace Mono
         public static bool PostProcessingEnabled { get; private set; } = true;
         public static bool RagdollsEnabled { get; private set; } = true;
         public static bool ParticlesEnabled { get; private set; } = true;
+        /// <summary>Multiplies camera look input from the stick and the mouse.</summary>
+        public static float LookSensitivity { get; private set; } = 1f;
+        public static bool InvertLookY { get; private set; }
+        public static bool MotionBlurEnabled { get; private set; } = true;
+        public static bool Fullscreen { get; private set; } = true;
+        public static bool VSyncEnabled { get; private set; } = true;
 
         /// <summary>Raised after any option changes.</summary>
         public static event Action Changed;
@@ -37,8 +51,14 @@ namespace Mono
             PostProcessingEnabled = GetBool(PostProcessingKey, true);
             RagdollsEnabled = GetBool(RagdollsKey, true);
             ParticlesEnabled = GetBool(ParticlesKey, true);
+            LookSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(LookSensitivityKey, 1f), MinLookSensitivity, MaxLookSensitivity);
+            InvertLookY = GetBool(InvertLookYKey, false);
+            MotionBlurEnabled = GetBool(MotionBlurKey, true);
+            Fullscreen = GetBool(FullscreenKey, Screen.fullScreen);
+            VSyncEnabled = GetBool(VSyncKey, QualitySettings.vSyncCount > 0);
 
             AudioListener.volume = MasterVolume;
+            ApplyDisplay();
         }
 
         public static void SetMasterVolume(float volume)
@@ -80,7 +100,51 @@ namespace Mono
             SetBool(ParticlesKey, isEnabled);
         }
 
+        public static void SetLookSensitivity(float sensitivity)
+        {
+            LookSensitivity = Mathf.Clamp(sensitivity, MinLookSensitivity, MaxLookSensitivity);
+            PlayerPrefs.SetFloat(LookSensitivityKey, LookSensitivity);
+            Changed?.Invoke();
+        }
+
+        public static void SetInvertLookY(bool isInverted)
+        {
+            InvertLookY = isInverted;
+            SetBool(InvertLookYKey, isInverted);
+        }
+
+        public static void SetMotionBlurEnabled(bool isEnabled)
+        {
+            MotionBlurEnabled = isEnabled;
+            SetBool(MotionBlurKey, isEnabled);
+        }
+
+        public static void SetFullscreen(bool isFullscreen)
+        {
+            Fullscreen = isFullscreen;
+            ApplyDisplay();
+            SetBool(FullscreenKey, isFullscreen);
+        }
+
+        public static void SetVSyncEnabled(bool isEnabled)
+        {
+            VSyncEnabled = isEnabled;
+            ApplyDisplay();
+            SetBool(VSyncKey, isEnabled);
+        }
+
         public static void Save() => PlayerPrefs.Save();
+
+        /// <summary>
+        /// Fullscreen uses the desktop's resolution, windowed keeps the current one.
+        /// The Editor's game view ignores both.
+        /// </summary>
+        private static void ApplyDisplay()
+        {
+            QualitySettings.vSyncCount = VSyncEnabled ? 1 : 0;
+            if (Application.isEditor) return;
+            Screen.fullScreenMode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+        }
 
         private static bool GetBool(string key, bool defaultValue)
         {
