@@ -97,7 +97,7 @@ namespace ProjectDawn.Navigation
                     // Handle case if failde to map location
                     if (location.polygon.IsNull())
                     {
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !(AGENTS_NAVIGATION_LOG_NONE)
+#if (UNITY_EDITOR || DEBUG) && !(AGENTS_NAVIGATION_LOG_NONE)
                         UnityEngine.Debug.LogWarning(
                             "Failed to map agent destination to the NavMesh. This can happen if the NavMesh is missing or the MappingExtent value is too low. " +
                             "If this is expected, you can disable this warning in the agent's navigation settings by unchecking `Log Verbose`.");
@@ -133,7 +133,7 @@ namespace ProjectDawn.Navigation
                     // Handle case if failde to map location
                     if (location.polygon.IsNull())
                     {
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && !(AGENTS_NAVIGATION_LOG_NONE)
+#if (UNITY_EDITOR || DEBUG) && !(AGENTS_NAVIGATION_LOG_NONE)
                         UnityEngine.Debug.LogWarning(
                             "Failed to map agent destination to the NavMesh. This can happen if the NavMesh is missing or the MappingExtent value is too low. " +
                             "If this is expected, you can disable this warning in the agent's navigation settings by unchecking `Log Verbose`.");

@@ -29,7 +29,6 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         public float3 PlanarForward;
     }
 
-    [Serializable]
     public struct OrbitCameraControl : IComponentData
     {
         public Entity FollowedCharacterEntity;
@@ -37,7 +36,6 @@ namespace Imported.Samples.Character_Controller._1._3._12.Standard_Characters.Th
         public float ZoomDelta;
     }
 
-    [Serializable]
     public struct OrbitCameraIgnoredEntityBufferElement : IBufferElementData
     {
         public Entity Entity;

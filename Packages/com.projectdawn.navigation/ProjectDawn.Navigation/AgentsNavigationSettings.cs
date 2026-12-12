@@ -162,8 +162,8 @@ namespace ProjectDawn.Navigation
             Type baseType = typeof(ISubSettings);
             List<Type> foundTypes = new List<Type>();
 
-            // Get all loaded assemblies in the current app domain
-            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            // Get all loaded assemblies (Unity's list, which leaves out assemblies that were unloaded)
+            var assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
 
             foreach (Assembly assembly in assemblies)
             {

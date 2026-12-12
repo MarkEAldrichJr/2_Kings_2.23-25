@@ -10,8 +10,9 @@ namespace Mono
         
         public GameObject GetPlayerCamera => playerCamera;
 
-        public Entity OrbitCamera;
-        public Entity Character;
-        public Entity Player;
+        //Set at runtime when the player spawns; entities can't be saved with the object.
+        [System.NonSerialized] public Entity OrbitCamera;
+        [System.NonSerialized] public Entity Character;
+        [System.NonSerialized] public Entity Player;
     }
 }
