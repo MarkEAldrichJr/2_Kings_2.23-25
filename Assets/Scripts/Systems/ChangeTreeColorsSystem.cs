@@ -43,8 +43,10 @@ namespace Systems
             //Colors as you would pick them in a color picker (sRGB).
             var leafGreen = ToTint(new float3(0.17f, 0.33f, 0.12f));
             var leafYellow = ToTint(new float3(0.55f, 0.50f, 0.15f));
-            var barkBrown = ToTint(new float3(0.36f, 0.26f, 0.18f));
-            var barkGrey = ToTint(new float3(0.45f, 0.45f, 0.42f));
+            //The bark keeps the forest pack's own textured material, so these multiply its brown texture
+            //directly, as they did before the trees moved to greyscale textures.
+            var barkBrown = new float4(0.36f, 0.26f, 0.18f, 1f);
+            var barkGrey = new float4(0.45f, 0.45f, 0.42f, 1f);
 
             var ecb = new EntityCommandBuffer(Allocator.Temp);
 

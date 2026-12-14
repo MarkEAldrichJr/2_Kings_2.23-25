@@ -1331,33 +1331,32 @@ namespace EditorTools
         private const float TreeTextureBrightness = 0.35f;
 
         /// <summary>
-        /// Moves the trees onto materials with greyscale textures, so ChangeTreeColorsSystem's tints
-        /// decide their color. The textures themselves are generated outside Unity.
+        /// Moves the tree leaves onto a material with a greyscale texture, so ChangeTreeColorsSystem's tints
+        /// decide their color. The texture itself is generated outside Unity. The bark keeps the forest pack's
+        /// own brown material, which reads better than a greyscale bark did.
         /// </summary>
         public static string SetUpTrees()
         {
             Log.Clear();
             AssetDatabase.Refresh();
 
-            //The base colors are only what the Editor shows; at runtime every tree gets its own tint.
-            var bark = BuildTreeMaterial("Tree Bark", "bark01_bottom", "bark01_bottom.tga", "Tree Bark Grey.png",
-                new Color(0.4f, 0.35f, 0.3f));
+            //The base color is only what the Editor shows; at runtime every tree gets its own tint.
             var leaves = BuildTreeMaterial("Tree Leaves", "tree_branches", "tree_branches.png", "Tree Leaves Grey.png",
                 new Color(0.45f, 0.58f, 0.15f));
 
             var prefabRoot = PrefabUtility.LoadPrefabContents(TreePrefabPath);
-            SwapTreeMaterials(prefabRoot.GetComponentsInChildren<MeshRenderer>(true), bark, leaves);
+            SwapLeafMaterials(prefabRoot.GetComponentsInChildren<MeshRenderer>(true), leaves);
             PrefabUtility.SaveAsPrefabAsset(prefabRoot, TreePrefabPath);
             PrefabUtility.UnloadPrefabContents(prefabRoot);
 
             var scene = GetOpenScene(SubScenePath);
-            var swapped = SwapTreeMaterials(
-                scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MeshRenderer>(true)), bark, leaves);
+            var swapped = SwapLeafMaterials(
+                scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<MeshRenderer>(true)), leaves);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
 
             AssetDatabase.SaveAssets();
-            Log.AppendLine($"Trees: {swapped} tree renderers in the subscene now use Tree Bark and Tree Leaves");
+            Log.AppendLine($"Trees: {swapped} tree renderers in the subscene now use Tree Leaves");
             return Log.ToString();
         }
 
@@ -1402,7 +1401,7 @@ namespace EditorTools
             target.SaveAndReimport();
         }
 
-        private static int SwapTreeMaterials(IEnumerable<MeshRenderer> renderers, Material bark, Material leaves)
+        private static int SwapLeafMaterials(IEnumerable<MeshRenderer> renderers, Material leaves)
         {
             var swapped = 0;
             foreach (var renderer in renderers)
@@ -1412,17 +1411,9 @@ namespace EditorTools
 
                 for (var i = 0; i < materials.Length; i++)
                 {
-                    if (materials[i] == null) continue;
+                    if (materials[i] == null || materials[i].name != "tree_branches") continue;
 
-                    var replacement = materials[i].name switch
-                    {
-                        "bark01_bottom" => bark,
-                        "tree_branches" => leaves,
-                        _ => null
-                    };
-                    if (replacement == null) continue;
-
-                    materials[i] = replacement;
+                    materials[i] = leaves;
                     hasChanged = true;
                 }
 
